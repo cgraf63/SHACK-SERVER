@@ -8,6 +8,10 @@
 
 #include "/usr/local/include/sdrplay_api.h"
 #include <pthread.h>
+#include <fcntl.h>
+#include <errno.h>
+
+#include "shack-dsp.h"
 
 #define SAMPLE_RATE 2000000.0
 #define CENTER_FREQ 14100000.0
@@ -38,6 +42,37 @@ static double currentFreq = CENTER_FREQ;
 static double currentFs = SAMPLE_RATE;
 static int currentGRdB = GAIN_REDUCTION;
 static int currentLNA = 0;
+
+/*
+ * Audio demodulator (DX Hunter): stdin "demod <offsetHz> <usb|lsb|off>",
+ * audio on file descriptor 3 (when the server opened it), frames of
+ *   uint16 samples, uint32 sample rate (Hz), int16 samples[]
+ * Non-blocking: when nobody reads, audio is dropped, the FFT goes on.
+ */
+static Demod demod;
+static volatile int demodPending = 0;
+static double demodOffset = 0;
+static int demodMode = 0;
+static int audioFd = -1;
+
+static void audio_write(void)
+{
+    if (audioFd < 0 || demod.outN <= 0) {
+        demod.outN = 0;
+        return;
+    }
+    uint16_t n = (uint16_t)demod.outN;
+    uint32_t rate = (uint32_t)lrint(demod.outRate);
+    unsigned char frame[6 + DSP_OUT_MAX * 2];
+    memcpy(frame, &n, 2);
+    memcpy(frame + 2, &rate, 4);
+    memcpy(frame + 6, demod.out, (size_t)n * 2);
+    ssize_t written = write(audioFd, frame, 6 + (size_t)n * 2);
+    if (written < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+        audioFd = -1;           /* server side closed */
+    }
+    demod.outN = 0;
+}
 
 static double window[FFT_SIZE];
 static double fftRe[FFT_SIZE];
@@ -449,6 +484,18 @@ static void *stdin_thread(void *arg)
             currentFs = strtod(line + 3, NULL);
             apply_config();
             pthread_mutex_unlock(&cfgMutex);
+            demodPending = 1;
+
+        } else if (strncmp(line, "demod ", 6) == 0) {
+
+            double offset = 0;
+            char mode[16] = "";
+
+            if (sscanf(line + 6, "%lf %15s", &offset, mode) == 2) {
+                demodOffset = offset;
+                demodMode = strcmp(mode, "usb") == 0 ? 1 : strcmp(mode, "lsb") == 0 ? 2 : 0;
+                demodPending = 1;
+            }
 
         } else if (strncmp(line, "stop", 4) == 0) {
 
@@ -474,6 +521,16 @@ static void stream_callback(
 
     if (!running) {
         return;
+    }
+
+    /* demodulator: new settings from the stdin thread */
+    if (demodPending) {
+        demod_set(&demod, currentFs, demodOffset, demodMode);
+        demodPending = 0;
+    }
+    if (demod.mode && !sweepActive) {
+        demod_process(&demod, xi, xq, numSamples);
+        audio_write();
     }
 
     process_samples(
@@ -528,6 +585,14 @@ int main(void)
 {
     signal(SIGINT, handle_signal);
     signal(SIGTERM, handle_signal);
+    signal(SIGPIPE, SIG_IGN);
+
+    /* audio pipe from the server (fd 3), non-blocking */
+    if (fcntl(3, F_GETFD) != -1) {
+        audioFd = 3;
+        fcntl(audioFd, F_SETFL, fcntl(audioFd, F_GETFL) | O_NONBLOCK);
+        fprintf(stderr, "SDR: audio demodulator v1 on fd 3\n");
+    }
 
     /*
      * Hann window.

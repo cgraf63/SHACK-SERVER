@@ -406,6 +406,20 @@ build_app() {
     fi
     ok "Build successful"
 
+    # SDR program (RSP1B): built here when the SDRplay API is installed,
+    # into data/bin (not part of git, so "git pull" stays clean)
+    if [ -f /usr/local/include/sdrplay_api.h ] && command -v gcc >/dev/null 2>&1; then
+        info "SDR program (shack-sdr) ..."
+        if run mkdir -p "$INSTALL_DIR/data/bin" \
+            && run gcc -O2 -o "$INSTALL_DIR/data/bin/shack-sdr.new" \
+                "$INSTALL_DIR/src/services/sdr/native/shack-sdr.c" -lsdrplay_api -lpthread -lm \
+            && run mv -f "$INSTALL_DIR/data/bin/shack-sdr.new" "$INSTALL_DIR/data/bin/shack-sdr"; then
+            ok "SDR program built (with audio)"
+        else
+            warn "SDR program not built - the one from the download stays (details in the log)"
+        fi
+    fi
+
 }
 
 

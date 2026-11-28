@@ -236,6 +236,10 @@ class BeaconService {
 
     }
 
+    isRunning(): boolean {
+        return this.running;
+    }
+
     clearHistory(): void {
         this.results = [];
         this.save(true);

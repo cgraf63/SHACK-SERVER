@@ -84,6 +84,7 @@
                 <span class="needed-alert-call">${a.flag ? `<img class="needed-alert-flag" src="/assets/flags/${esc(a.flag)}.svg" alt="" title="${esc(a.entity)}">` : ""}${esc(a.callsign)}</span>
                 <span class="needed-alert-qrg">${(Number(a.frequency) / 1000).toFixed(3)} ${esc(a.mode && a.mode !== "UNKNOWN" ? a.mode : "")}</span>
                 ${a.nearby ? '<span class="heard-near-badge">NEAR</span>' : ""}
+                ${hunterBadge(a)}
                 <span class="needed-alert-age">${age(a.at)}</span>
                 <span class="needed-alert-actions">
                     <button type="button" class="needed-btn" data-act="view" data-call="${esc(a.callsign)}" title="Details (QRZ)">VIEW</button>
@@ -95,9 +96,23 @@
 
     }
 
+    /* DX Hunter: heard by your own station (CW decoded) / signal */
+    let hunter = {};
+
+    function hunterBadge(a) {
+        const r = hunter[`${String(a.callsign).toUpperCase()}|${String(a.band || "").toLowerCase()}`];
+        if (!r || r.status === "quiet") return "";
+        const heard = r.status === "heard";
+        return `<span class="hunter-badge ${heard ? "heard" : "signal"}" title="DX Hunter: ${heard ? "callsign decoded by your station" : "a signal on the frequency, callsign not decoded"}${r.smeter ? ` (${esc(r.smeter)})` : ""} - ${age(r.at)} ago">${heard ? "HEARD" : "SIG"}</span>`;
+    }
+
     async function load() {
 
         try {
+            fetch("/api/hunter/badges", { cache: "no-store" })
+                .then(r => r.ok ? r.json() : {})
+                .then(b => { hunter = b || {}; })
+                .catch(() => undefined);
             const response = await fetch("/api/needed/recent", { cache: "no-store" });
             if (!response.ok) return;
             const alerts = await response.json();

@@ -37,6 +37,9 @@ const BLOCKED: Array<[string, RegExp]> = [
        beyond frequency / mode / band */
     ["POST", /^\/api\/radio\/(ptt|cw-memory|tune-start|monitor|power|dsp-control|filter-gain|vfo-control|vfo|split|split-frequency|split-up5)$/],
 
+    /* DX Hunter tunes the transceiver */
+    ["POST", /^\/api\/hunter(\/.*)?$/],
+
     /* Voice keyer: recordings and transmitting */
     ["POST", /^\/api\/voice(\/.*)?$/],
     ["PUT", /^\/api\/voice(\/.*)?$/],

@@ -552,6 +552,25 @@ Darunter steht pro Skimmer **eine Zeile**: Flagge und Rufzeichen (mehrere Meldun
 
 Die Seite wird unter *Settings → Optional Modules* eingeschaltet. Unabhängig davon nutzt SHACK-SERVER den kompletten RBN-Datenstrom für die Live-Spots und für „Heard near you“.
 
+# DX Hunter
+
+![DX Hunter](images/dx-hunter.jpg)
+
+Ein Spot sagt nur, dass *jemand irgendwo* eine Station hört. Der **DX Hunter** (Seitenleiste) prüft, ob **deine** Station sie hört: Eingeschaltet geht er der Reihe nach die Spots der Stationen durch, die du noch brauchst – neues Land, Land auf neuem Band, Station auf neuem Band (wie unter *Settings › "needed"*) – auf allen Bändern, und hört jeweils kurz zu.
+
+- **CW**: Der CW-Decoder liest mit (Standard 20 s). Erscheint das Rufzeichen, ist die Station **HEARD** – ein Beweis. Ein klarer Ton ohne Rufzeichen gibt **SIGNAL**.
+- **SSB**: S-Meter und Audiopegel (8 s). Sprache deutlich über den Pausen gibt **SIGNAL** – ein Hinweis, kein Beweis.
+- FT8, FT4 und andere digitale Betriebsarten werden übersprungen (dafür gibt es PSK Reporter).
+
+**Hören mit TRX oder SDR** (Knöpfe oben links):
+
+- **TRX**: der aktive Transceiver (CAT, USB-Audio, S-Meter; FTDX10, FTX-1, IC-7300, RGO ONE …). Er ist während der Jagd belegt. Sobald du am VFO drehst oder auf einen Spot klickst, pausiert der Hunter einige Minuten und lässt dir die Frequenz. Ohne zu prüfende Spots kehrt er auf deine Frequenz und Betriebsart zurück. Während der Baken-Monitor oder der Voice Keyer läuft, wartet er.
+- **SDR**: der RSP1B demoduliert die Spot-Frequenz selbst, der **Transceiver bleibt frei** zum Funken. Solange eine Seite den Wasserfall des SDR zeigt (SDR-Seite, Remote-Seite), verstellt der Hunter das SDR nicht und wartet. DISCONNECT auf der SDR-Seite stoppt auch den Hunter für einige Minuten. Das SDR-Programm mit Audio wird bei *Software update* auf dem Pi gebaut (dafür muss die SDRplay-API installiert sein).
+
+Mit **CW / SSB** und den Band-Knöpfen schränkst du ein (kein Band gewählt = alle Bänder), **HUNT / STOP** schaltet ein und aus; die Einstellung bleibt nach einem Neustart erhalten.
+
+Das **Radar** zeigt die gesuchten Stationen nach Richtung und Distanz, in den Farben der Live-Spots: weiss = neues Land, violett = Land auf neuem Band, gelb = Station auf neuem Band. Eine gehörte Station **blinkt grün**, ein Signal ohne Rufzeichen hat einen grünen Ring, nicht gehörte werden blass, NEAR (ein Spotter in deiner Nähe hört sie) ist ein gestrichelter Ring. **NOW HUNTING** zeigt die Station, die Restzeit, die Signalkurve und den dekodierten Text, **HEARD HERE** die Ergebnisse (Klick = Transceiver abstimmen). Im Dashboard steht in der needed-Liste zusätzlich **HEARD** (blinkend) oder **SIG**.
+
 # Baken-Monitor
 
 Die Seite **Beacons** (Sidebar) hört mit dem eigenen Transceiver die 18 Baken des **NCDXF / IARU International Beacon Project** auf 14.100, 18.110, 21.150, 24.930 und 28.200 MHz ab – eine Ausbreitungsanzeige aus dem eigenen Empfang, ganz ohne SDR. Unterstützt werden der **Yaesu FTDX10** und der **FTX-1** (IC-7300 folgt).

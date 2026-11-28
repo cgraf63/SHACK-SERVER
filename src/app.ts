@@ -24,6 +24,7 @@ import rgoRouter from "./routes/rgo.js";
 import beaconsRouter from "./routes/beacons.js";
 import voiceRouter from "./routes/voice.js";
 import whenRouter from "./routes/when.js";
+import hunterRouter from "./routes/hunter.js";
 import cwRouter from "./routes/cw.js";
 import dxpeditionsRouter from "./routes/dxpeditions.js";
 import backupRouter from "./routes/backup.js";
@@ -220,6 +221,12 @@ app.use(
 app.use(
     "/api/rgo",
     rgoRouter
+);
+
+// DX Hunter (listens for needed stations)
+app.use(
+    "/api/hunter",
+    hunterRouter
 );
 
 // "When can I work it?" (openings per entity and band)

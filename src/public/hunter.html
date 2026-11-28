@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DX Hunter - SHACK-SERVER</title>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="stylesheet" href="/css/variables.css">
+    <link rel="stylesheet" href="/css/theme.css">
+    <link rel="stylesheet" href="/css/layout.css?v=2">
+    <link rel="stylesheet" href="/css/components.css?v=37">
+    <link rel="stylesheet" href="/css/beacons.css?v=1">
+    <link rel="stylesheet" href="/css/hunter.css?v=1">
+</head>
+
+<body>
+
+<div id="app">
+
+    <div id="sidebar"></div>
+
+    <main>
+        <div class="bm-page dh-page">
+
+            <!-- ===== header + controls ===== -->
+            <header class="bm-header">
+                <div class="bm-title">
+                    <h1>DX HUNTER</h1>
+                    <div class="bm-subtitle">Your transceiver or SDR listens for the stations you still need · all bands · CW decoded, SSB by signal level</div>
+                </div>
+
+                <div class="bm-controls">
+                    <div class="bm-segment" role="group" aria-label="Listen with">
+                        <button type="button" data-source="radio" title="Listen with the active transceiver (CAT, USB audio, S-meter) - it is busy while hunting">TRX</button>
+                        <button type="button" data-source="sdr" title="Listen with the SDR (RSP1B) - the transceiver stays free; waits while a page shows the waterfall">SDR</button>
+                    </div>
+                    <div class="bm-segment" role="group" aria-label="Modes">
+                        <button type="button" data-opt="cw" title="Check CW spots - the CW decoder looks for the callsign">CW</button>
+                        <button type="button" data-opt="ssb" title="Check SSB spots - S-meter and audio level">SSB</button>
+                    </div>
+                    <div class="bm-bands" id="dh-bands" title="Bands to check - none selected = all bands"></div>
+                    <button type="button" class="bm-start" id="dh-start">
+                        <span class="bm-start-dot"></span><span id="dh-start-text">HUNT</span>
+                    </button>
+                </div>
+            </header>
+
+            <div class="bm-alert" id="dh-alert" hidden></div>
+
+            <section class="bm-top">
+
+                <div class="bm-card bm-radar-card">
+                    <div class="bm-card-head">
+                        <span class="bm-card-title">NEEDED ON THE AIR</span>
+                        <span class="bm-hint" id="dh-count"></span>
+                    </div>
+                    <div class="bm-radar-wrap">
+                        <canvas id="dh-radar"></canvas>
+                        <div class="bm-radar-tip" id="dh-tip" hidden></div>
+                    </div>
+                    <div class="bm-legend">
+                        <span><i style="background:#e8e8e8"></i>new country</span>
+                        <span><i style="background:#9c6ade"></i>country, new band</span>
+                        <span><i style="background:#ffe14d"></i>station, new band</span>
+                        <span><i class="dh-heard-dot"></i>heard here</span>
+                        <span><i class="dh-signal-dot"></i>signal</span>
+                    </div>
+                </div>
+
+                <div class="bm-side">
+
+                    <div class="bm-card bm-now">
+                        <div class="bm-card-head">
+                            <span class="bm-card-title">NOW HUNTING</span>
+                            <span class="bm-source" id="dh-state">OFF</span>
+                        </div>
+                        <div class="bm-now-main">
+                            <div class="bm-ring">
+                                <svg viewBox="0 0 120 120">
+                                    <circle class="bm-ring-bg" cx="60" cy="60" r="52"></circle>
+                                    <circle class="bm-ring-fg" id="dh-ring" cx="60" cy="60" r="52"></circle>
+                                </svg>
+                                <div class="bm-ring-text">
+                                    <strong id="dh-sec">--</strong>
+                                    <span>sec</span>
+                                </div>
+                            </div>
+                            <div class="bm-now-info">
+                                <div class="bm-now-call"><img id="dh-flag" alt=""><span id="dh-call">—</span></div>
+                                <div class="bm-now-place" id="dh-entity">Press HUNT to start</div>
+                                <div class="bm-now-meta">
+                                    <span id="dh-qrg">—</span>
+                                    <span id="dh-level">—</span>
+                                    <span id="dh-sm">—</span>
+                                </div>
+                            </div>
+                        </div>
+                        <canvas id="dh-trace" class="bm-trace"></canvas>
+                        <div class="dh-decoded">
+                            <span class="dh-decoded-label">DECODED</span>
+                            <span id="dh-decoded" class="dh-decoded-text">—</span>
+                        </div>
+                    </div>
+
+                    <div class="bm-card bm-onair">
+                        <div class="bm-card-head">
+                            <span class="bm-card-title">HEARD HERE</span>
+                            <span class="bm-cycle" id="dh-summary"></span>
+                            <button type="button" class="bm-clear" id="dh-clear" title="Forget the results">CLEAR</button>
+                        </div>
+                        <div class="bm-onair-list dh-results" id="dh-results"></div>
+                    </div>
+
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+</div>
+
+<script src="/js/component-loader.js?v=28"></script>
+<script src="/js/system-status.js?v=2"></script>
+<script src="/js/hunter.js?v=1"></script>
+<script src="/js/demo-banner.js?v=1"></script>
+</body>
+</html>

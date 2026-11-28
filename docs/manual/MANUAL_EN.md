@@ -552,6 +552,25 @@ Below them there is **one line per skimmer**: flag and callsign (several reports
 
 The page is switched on under *Settings → Optional Modules*. Independently of it, SHACK-SERVER uses the complete RBN feed for the live spots and for "heard near you".
 
+# DX Hunter
+
+![DX Hunter](images/dx-hunter.jpg)
+
+A spot only tells you that *somebody somewhere* hears a station. The **DX Hunter** (sidebar) checks whether **your** station hears it: switched on, it goes through the spots of the stations you still need – new country, country on a new band, station on a new band (as in *Settings › "needed"*) – on all bands, and listens to each for a moment.
+
+- **CW**: the CW decoder reads along (20 s by default). When the callsign appears, the station is **HEARD** – a proof. A clear tone without the callsign gives **SIGNAL**.
+- **SSB**: S-meter and audio level (8 s). Speech clearly above the pauses gives **SIGNAL** – a hint, not a proof.
+- FT8, FT4 and other digital modes are skipped (PSK Reporter covers them).
+
+**Listen with TRX or SDR** (buttons at the top left):
+
+- **TRX**: the active transceiver (CAT, USB audio, S-meter; FTDX10, FTX-1, IC-7300, RGO ONE …). It is busy while hunting. As soon as you turn the VFO or click a spot, the hunter pauses for a few minutes and leaves you the frequency. With nothing to check it returns to your frequency and mode. While the beacon monitor or the voice keyer runs, it waits.
+- **SDR**: the RSP1B demodulates the spot frequency itself, the **transceiver stays free** for operating. While a page shows the SDR waterfall (SDR page, remote page), the hunter does not move the SDR and waits. DISCONNECT on the SDR page also stops the hunter for a few minutes. The SDR program with audio is built on the Pi by *Software update* (the SDRplay API must be installed).
+
+**CW / SSB** and the band buttons narrow it down (no band selected = all bands), **HUNT / STOP** switches it on and off; the setting survives a restart.
+
+The **radar** shows the needed stations by direction and distance, in the colours of the live spots: white = new country, violet = country on a new band, yellow = station on a new band. A station heard here **blinks green**, a signal without the callsign has a green ring, stations not heard turn pale, NEAR (a spotter near you hears it) is a dashed ring. **NOW HUNTING** shows the station, the time left, the signal trace and the decoded text, **HEARD HERE** the results (click = tune the transceiver). On the dashboard the needed list also shows **HEARD** (blinking) or **SIG**.
+
 # Beacon monitor
 
 The **Beacons** page (sidebar) listens with your own transceiver to the 18 beacons of the **NCDXF / IARU International Beacon Project** on 14.100, 18.110, 21.150, 24.930 and 28.200 MHz – a propagation display from your own reception, no SDR needed. Supported: **Yaesu FTDX10** and **FTX-1** (IC-7300 will follow).

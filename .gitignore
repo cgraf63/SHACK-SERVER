@@ -114,3 +114,4 @@ docs/manual/_*.html
 data/beacons.json
 data/openings.json
 data/voice-keyer/
+data/bin/

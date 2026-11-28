@@ -6,6 +6,9 @@ import { fileURLToPath } from "node:url";
 /*
  * Location of the native SDR program (shack-sdr).
  *
+ * data/bin/shack-sdr (built on the Pi by the installer / Software update
+ * from shack-sdr.c, with the audio demodulator) comes first.
+ *
  * Resolved relative to this module, so it works for any user and
  * installation directory:
  *   dist/services/sdr/ -> <project>/src/services/sdr/native/shack-sdr
@@ -21,8 +24,12 @@ const projectRoot =
         ".."
     );
 
+/* built on this Pi by the installer / Software update (with audio) */
+const LOCAL_BUILD = path.join(projectRoot, "data", "bin", "shack-sdr");
+
 export const SDR_BINARY =
     process.env.SHACK_SDR_BINARY ||
+    (fs.existsSync(LOCAL_BUILD) ? LOCAL_BUILD : "") ||
     path.join(
         projectRoot,
         "src",

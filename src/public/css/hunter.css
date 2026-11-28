@@ -1,0 +1,151 @@
+/* =========================================================
+   DX HUNTER (uses the beacon monitor styles, beacons.css)
+   ========================================================= */
+
+.dh-page {
+    --dh-green: #2ee88c;
+}
+
+.bm-segment button.on {
+    background: var(--bm-cyan);
+    color: #031016;
+}
+
+.bm-bands button.on {
+    background: rgba(0, 229, 255, 0.18);
+    border-color: var(--bm-cyan);
+    color: #fff;
+}
+
+.dh-heard-dot {
+    background: var(--dh-green) !important;
+    box-shadow: 0 0 10px var(--dh-green), 0 0 18px var(--dh-green);
+}
+
+.dh-signal-dot {
+    background: transparent !important;
+    border: 2px solid var(--dh-green);
+    box-sizing: border-box;
+}
+
+.bm-source.hunting {
+    color: #031016;
+    background: var(--dh-green);
+    border-color: var(--dh-green);
+}
+
+.bm-source.paused {
+    color: #ffc400;
+    border-color: rgba(255, 196, 0, 0.5);
+}
+
+.bm-source.error {
+    color: #ff5252;
+    border-color: rgba(255, 82, 82, 0.5);
+}
+
+.dh-decoded {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-top: 10px;
+    min-width: 0;
+}
+
+.dh-decoded-label {
+    flex: none;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    color: var(--bm-muted);
+}
+
+.dh-decoded-text {
+    flex: 1;
+    min-width: 0;
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 14px;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    direction: rtl;
+    text-align: left;
+    color: var(--bm-text);
+}
+
+.dh-decoded-text mark {
+    background: rgba(46, 232, 140, 0.2);
+    color: var(--dh-green);
+    border-radius: 3px;
+    padding: 0 2px;
+    text-shadow: 0 0 8px var(--dh-green);
+}
+
+/* results */
+
+.dh-results {
+    max-height: 430px;
+    overflow-y: auto;
+}
+
+.dh-results .bm-onair-row {
+    grid-template-columns: 74px 64px 24px 1fr auto;
+    cursor: pointer;
+}
+
+.dh-results .bm-onair-row:hover {
+    border-color: var(--bm-line);
+}
+
+.dh-results .bm-onair-row.heard {
+    border-color: rgba(46, 232, 140, 0.45);
+    background: rgba(46, 232, 140, 0.07);
+}
+
+.dh-results .bm-onair-row.quiet {
+    opacity: 0.55;
+}
+
+.dh-badge {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-align: center;
+    padding: 3px 0;
+    border-radius: 6px;
+    border: 1px solid var(--bm-line);
+    color: var(--bm-muted);
+}
+
+.dh-badge.heard {
+    color: #031016;
+    background: var(--dh-green);
+    border-color: var(--dh-green);
+    box-shadow: 0 0 10px rgba(46, 232, 140, 0.5);
+}
+
+.dh-badge.signal {
+    color: var(--dh-green);
+    border-color: rgba(46, 232, 140, 0.6);
+}
+
+.dh-results .meta {
+    font-size: 11px;
+    color: var(--bm-muted);
+    text-align: right;
+    white-space: nowrap;
+}
+
+.dh-results .bm-onair-row > span:nth-child(4) {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#dh-radar {
+    width: 100%;
+    height: 100%;
+    display: block;
+}

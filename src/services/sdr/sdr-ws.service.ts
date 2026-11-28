@@ -26,6 +26,82 @@ let lastBroadcastTime = 0;
 let sdrProcess: ChildProcessByStdio<Writable, Readable, Readable> | null = null;
 let rxBuffer = Buffer.alloc(0);
 
+
+/* ------------------------------------------------------------------
+ * Audio (DX Hunter): shack-sdr demodulates one frequency and writes
+ * frames to file descriptor 3:
+ *   uint16 samples, uint32 sample rate, int16 samples[]
+ * Only the program built on the Pi (data/bin/shack-sdr) can do it.
+ * ------------------------------------------------------------------ */
+
+type SdrAudioListener = (pcm: Buffer, sampleRate: number) => void;
+const audioListeners = new Set<SdrAudioListener>();
+let audioBuffer: Buffer = Buffer.alloc(0);
+let audioCapable = false;
+let hunterWants = false;
+let userStoppedAt = 0;
+
+function processSdrAudio(data: Buffer): void {
+    audioBuffer = audioBuffer.length ? Buffer.concat([audioBuffer, data]) : data;
+    while (audioBuffer.length >= 6) {
+        const n = audioBuffer.readUInt16LE(0);
+        const rate = audioBuffer.readUInt32LE(2);
+        const len = 6 + n * 2;
+        if (n === 0 || n > 4096 || rate < 1000 || rate > 100000) {
+            audioBuffer = Buffer.alloc(0);      // out of step: drop, the next write starts a frame
+            return;
+        }
+        if (audioBuffer.length < len) return;
+        const pcm = Buffer.from(audioBuffer.subarray(6, len));
+        audioBuffer = audioBuffer.subarray(len);
+        for (const listener of audioListeners) {
+            try { listener(pcm, rate); } catch { /* listener error */ }
+        }
+    }
+}
+
+export function subscribeSdrAudio(listener: SdrAudioListener): () => void {
+    audioListeners.add(listener);
+    return () => { audioListeners.delete(listener); };
+}
+
+/* the running shack-sdr can demodulate (it said so at start) */
+export function sdrAudioCapable(): boolean {
+    return audioCapable;
+}
+
+export function sdrRunning(): boolean {
+    return sdrProcess !== null;
+}
+
+/* browser pages that use the SDR (the hunter must not move it then) */
+export function sdrViewers(): number {
+    let count = 0;
+    for (const client of clients) if (wanting.get(client) !== false) count++;
+    return count;
+}
+
+/* DISCONNECT on the SDR page (for everybody) - the hunter waits then */
+export function sdrStoppedByUserAt(): number {
+    return userStoppedAt;
+}
+
+/* the hunter needs the SDR (starts it) / no longer (stops it, if nobody else) */
+export function sdrForHunter(want: boolean): void {
+    if (hunterWants === want) {
+        if (want && !sdrProcess) void startSdrProcess();
+        return;
+    }
+    hunterWants = want;
+    if (!want) sdrCommand("demod 0 off");
+    updateSdr(want ? "connect" : "request");
+}
+
+export function sdrCommand(line: string): void {
+    if (!sdrProcess?.stdin) return;
+    try { sdrProcess.stdin.write(line.endsWith("\n") ? line : `${line}\n`); } catch { /* process gone */ }
+}
+
 function broadcastSpectrum(frame: Buffer): void {
 
     for (const client of clients) {
@@ -115,7 +191,7 @@ let stopping: Promise<void> | null = null;
 let orphansChecked = false;
 
 function wantedBy(): number {
-    let count = 0;
+    let count = hunterWants ? 1 : 0;
     for (const client of clients) {
         if (wanting.get(client) !== false) count++;
     }
@@ -211,12 +287,18 @@ async function startSdrProcess(): Promise<void> {
                 stdio: [
                     "pipe",
                     "pipe",
-                    "pipe"
+                    "pipe",
+                    "pipe"      // fd 3: audio of the demodulator
                 ]
             }
-        );
+        ) as unknown as ChildProcessByStdio<Writable, Readable, Readable>;
 
     sdrProcess = child;
+    audioCapable = false;
+    audioBuffer = Buffer.alloc(0);
+    const audioPipe = (child as unknown as { stdio: Array<Readable | null> }).stdio[3];
+    audioPipe?.on("data", (data: Buffer) => processSdrAudio(data));
+    audioPipe?.on("error", () => { /* process gone */ });
 
     child.stdout.on(
         "data",
@@ -233,6 +315,7 @@ async function startSdrProcess(): Promise<void> {
                 data.toString().trim();
 
             if (message) {
+                if (message.includes("audio demodulator")) audioCapable = true;
                 console.log(
                     `[SDR] ${message}`
                 );
@@ -483,6 +566,8 @@ export function startSdrWebSocket(server: Server): void {
                      */
                     if (command.type === "sdr_stop" && command.all === true) {
                         for (const client of clients) wanting.set(client, false);
+                        hunterWants = false;
+                        userStoppedAt = Date.now();
                         sweepUntil = 0;
                         void stopSdrProcess("DISCONNECT by the user");
                         broadcastStatus();

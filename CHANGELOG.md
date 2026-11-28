@@ -20,6 +20,15 @@ then reload the page with **Ctrl+F5**.
   great-circle lines per band; QSOs per month, hour, band and mode; top
   countries, farthest QSO, busiest day.
 
+- **DX Hunter**: the transceiver – or the SDR, then the transceiver stays
+  free – goes through the spots of the stations you still need on all
+  bands and listens: CW with the decoder (callsign decoded = HEARD), SSB by
+  signal level. Radar in the beacon monitor style (live spot colours, heard
+  stations blink green, NEAR), HEARD / SIG badges in the needed list. Pauses
+  as soon as you operate.
+- **SDR audio**: the SDR program demodulates one frequency (SSB / CW,
+  16 kHz); it is built on the Pi by Software update when the SDRplay API is
+  installed.
 - **When can I work it?**: per country the open bands and hours towards
   your QTH – learned from cluster, RBN and PSK Reporter reports heard
   within 1500 km (up to 28 days), with a sun model and greyline until
