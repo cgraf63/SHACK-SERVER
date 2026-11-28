@@ -15,7 +15,7 @@ import { getWorkedIndex, modeGroup } from "../needed/worked-index.js";
 import { radioManager } from "../radio/radio-manager.js";
 import { sdrAudioCapable, sdrCommand, sdrForHunter, sdrRunning, sdrStoppedByUserAt, sdrViewers, subscribeSdrAudio } from "../sdr/sdr-ws.service.js";
 import { settingsService } from "../settings/settings.service.js";
-import { sdrBinaryExists } from "../sdr/sdr-binary.js";
+import { sdrBinaryExists, sdrBuildInfo } from "../sdr/sdr-binary.js";
 import { sdrAvailable } from "../system/capabilities.js";
 
 
@@ -519,7 +519,7 @@ class DxHunterService {
         if (!sdrAudioCapable()) {
             if (now - this.sdrStartedAt > 4000) {
                 this.status = "error";
-                this.message = "The SDR program has no audio yet – run Settings → Software update (builds it on the Pi)";
+                this.message = this.noAudioReason();
             }
             return;
         }
@@ -558,6 +558,15 @@ class DxHunterService {
         this.status = "hunting";
         this.message = "";
         this.startDwell();
+    }
+
+    private noAudioReason(): string {
+        const info = sdrBuildInfo();
+        if (!info.header) return "SDR without audio: the SDRplay API headers are missing (/usr/local/include/sdrplay_api.h) – reinstall the SDRplay API, then Software update";
+        if (!info.gcc) return "SDR without audio: the compiler is missing – on the Pi: sudo apt install build-essential, then Settings → Software update";
+        if (!info.localBuild) return "SDR without audio: the SDR program was not built yet – run Settings → Software update (the log shows \"SDR program built\")";
+        if (!info.usesLocalBuild) return "SDR program built – restart SHACK-SERVER (Software update) so it is used";
+        return "The SDR program does not report audio – please send the server log ([SDR] lines)";
     }
 
     private startDwell(): void {

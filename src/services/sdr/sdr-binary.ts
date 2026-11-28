@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 
@@ -91,5 +92,29 @@ export function sdrBinaryExists(): boolean {
     catch {
         return false;
     }
+
+}
+
+
+/*
+ * Why the SDR program with audio is (not) there - for the DX Hunter.
+ */
+export function sdrBuildInfo(): { usesLocalBuild: boolean; localBuild: boolean; header: boolean; gcc: boolean } {
+
+    let gcc = false;
+    try {
+        execFileSync("gcc", ["--version"], { stdio: "ignore", timeout: 3000 });
+        gcc = true;
+    }
+    catch {
+        // not installed
+    }
+
+    return {
+        usesLocalBuild: SDR_BINARY === LOCAL_BUILD,
+        localBuild: fs.existsSync(LOCAL_BUILD),
+        header: fs.existsSync("/usr/local/include/sdrplay_api.h"),
+        gcc
+    };
 
 }
