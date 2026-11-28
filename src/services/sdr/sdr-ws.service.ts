@@ -97,6 +97,23 @@ export function sdrForHunter(want: boolean): void {
     updateSdr(want ? "connect" : "request");
 }
 
+/*
+ * The spectrum (FFT) only while a page shows the waterfall or a scan
+ * runs - for the hunter alone shack-sdr only demodulates (much less CPU).
+ */
+let fftSent: boolean | null = null;
+
+function syncFft(): void {
+    if (!sdrProcess) {
+        fftSent = null;
+        return;
+    }
+    const need = sdrViewers() > 0 || sweepRunning();
+    if (need === fftSent) return;
+    fftSent = need;
+    sdrCommand(`fft ${need ? 1 : 0}`);
+}
+
 export function sdrCommand(line: string): void {
     if (!sdrProcess?.stdin) return;
     try { sdrProcess.stdin.write(line.endsWith("\n") ? line : `${line}\n`); } catch { /* process gone */ }
@@ -214,6 +231,7 @@ export function sdrStatus() {
 }
 
 function broadcastStatus(): void {
+    syncFft();
 
     const status = sdrStatus();
 
@@ -294,6 +312,7 @@ async function startSdrProcess(): Promise<void> {
         ) as unknown as ChildProcessByStdio<Writable, Readable, Readable>;
 
     sdrProcess = child;
+    fftSent = null;
     audioCapable = false;
     audioBuffer = Buffer.alloc(0);
     const audioPipe = (child as unknown as { stdio: Array<Readable | null> }).stdio[3];

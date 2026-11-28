@@ -29,6 +29,9 @@ then reload the page with **Ctrl+F5**.
 - **SDR audio**: the SDR program demodulates one frequency (SSB / CW,
   16 kHz); it is built on the Pi by Software update when the SDRplay API is
   installed.
+- **SDR needs much less CPU**: the spectrum is computed 50 times per second
+  (before ~490, the browser shows 25) and not at all while only the DX
+  Hunter listens.
 - **When can I work it?**: per country the open bands and hours towards
   your QTH – learned from cluster, RBN and PSK Reporter reports heard
   within 1500 km (up to 28 days), with a sun model and greyline until

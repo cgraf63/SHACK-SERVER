@@ -49,6 +49,15 @@ static int currentLNA = 0;
  *   uint16 samples, uint32 sample rate (Hz), int16 samples[]
  * Non-blocking: when nobody reads, audio is dropped, the FFT goes on.
  */
+/*
+ * FFT for the waterfall: at most FFT_RATE spectra per second (the
+ * browser shows 25) - before every 4096 samples (~490 / s at 2 MHz),
+ * which kept a whole CPU core busy. "fft 0" (only the DX Hunter
+ * listens): no FFT at all.
+ */
+#define FFT_RATE 50.0
+static volatile int fftEnabled = 1;
+
 static Demod demod;
 static volatile int demodPending = 0;
 static double demodOffset = 0;
@@ -196,9 +205,21 @@ static void process_samples(
 )
 {
     static unsigned int buffered = 0;
+    static double sinceFft = 0;     /* samples since the last spectrum */
 
     static double sampleRe[FFT_SIZE];
     static double sampleIm[FFT_SIZE];
+
+    if (!fftEnabled && !sweepActive) {
+        buffered = 0;
+        return;
+    }
+
+    /* not yet time for the next spectrum: do not even collect */
+    sinceFft += count;
+    if (!sweepActive && buffered == 0 && sinceFft + FFT_SIZE < currentFs / FFT_RATE) {
+        return;
+    }
 
     for (unsigned int n = 0; n < count; n++) {
 
@@ -294,21 +315,12 @@ static void process_samples(
             fflush(stdout);
 
             /*
-             * 50% overlap.
+             * Next spectrum with fresh samples after 1 / FFT_RATE s
+             * (before: 50 % overlap, ~490 spectra per second).
              */
-            memmove(
-                sampleRe,
-                sampleRe + FFT_SIZE / 2,
-                sizeof(double) * FFT_SIZE / 2
-            );
-
-            memmove(
-                sampleIm,
-                sampleIm + FFT_SIZE / 2,
-                sizeof(double) * FFT_SIZE / 2
-            );
-
-            buffered = FFT_SIZE / 2;
+            buffered = 0;
+            sinceFft = 0;
+            return;
         }
     }
 }
@@ -485,6 +497,10 @@ static void *stdin_thread(void *arg)
             apply_config();
             pthread_mutex_unlock(&cfgMutex);
             demodPending = 1;
+
+        } else if (strncmp(line, "fft ", 4) == 0) {
+
+            fftEnabled = atoi(line + 4) ? 1 : 0;
 
         } else if (strncmp(line, "demod ", 6) == 0) {
 
