@@ -5,7 +5,12 @@ import type { RadioService } from "./radio.interface.js";
 
 
 /*
- * Icom IC-7300 / IC-7300MK2 - CI-V over USB
+ * Icom IC-7300 / IC-7300MK2, IC-7600, IC-7610 - CI-V over USB
+ *
+ * One driver, a profile per model (ICOM_PROFILES): CI-V address, scope
+ * (IC-7300 475 points 0-160, IC-7610 689 points 0-200, IC-7600 none -
+ * there the scope page takes the spectrum from the SDR), attenuator
+ * steps, bands.
  *
  * Sources: Icom IC-7300 CI-V reference, Hamlib rigs/icom (ic7300.c,
  * icom.c, icom_defs.h).
@@ -54,6 +59,23 @@ export const IC7300_BANDS: Array<{ name: string; low: number; high: number; star
 
 /* scope spans (± half span is what CI-V transfers) */
 export const IC7300_SPANS = [5_000, 10_000, 20_000, 50_000, 100_000, 200_000, 500_000, 1_000_000];
+
+export interface IcomProfile {
+    model: string;
+    civ: number;
+    /* spectrum scope over CI-V (27 00): points per sweep, level range */
+    scope: { points: number; max: number } | null;
+    /* attenuator steps in dB (11 xx, BCD) */
+    att: number[];
+    /* highest band (4m only on the IC-7300) */
+    maxHz: number;
+}
+
+export const ICOM_PROFILES: Record<string, IcomProfile> = {
+    ic7300: { model: "IC-7300", civ: 0x94, scope: { points: 475, max: 160 }, att: [0, 20], maxHz: 74_800_000 },
+    ic7610: { model: "IC-7610", civ: 0x98, scope: { points: 689, max: 200 }, att: [0, 6, 12, 18], maxHz: 60_000_000 },
+    ic7600: { model: "IC-7600", civ: 0x7A, scope: null, att: [0, 6, 12, 18], maxHz: 60_000_000 }
+};
 
 /* S-meter 0-241 -> dB relative to S9 (Hamlib IC7300_STR_CAL) */
 const STR_CAL: Array<[number, number]> = [[0, -54], [10, -48], [30, -36], [60, -24], [90, -12], [120, 0], [241, 64]];
@@ -127,7 +149,11 @@ const SLOW_POLL: number[][] = [
     [0x16, 0x44], [0x16, 0x45], [0x16, 0x46], [0x16, 0x47], [0x16, 0x48], [0x1C, 0x01],
     [0x14, 0x01], [0x14, 0x02], [0x14, 0x03], [0x14, 0x0A], [0x14, 0x0B], [0x14, 0x0C],
     [0x14, 0x06], [0x14, 0x12], [0x14, 0x0E], [0x14, 0x07], [0x14, 0x08], [0x14, 0x09],
-    [0x14, 0x0D], [0x1A, 0x06], [0x21, 0x00], [0x21, 0x01], [0x25, 0x01], [0x26, 0x01],
+    [0x14, 0x0D], [0x1A, 0x06], [0x21, 0x00], [0x21, 0x01], [0x25, 0x01], [0x26, 0x01]
+];
+
+/* only for radios with a scope over CI-V */
+const SCOPE_POLL: number[][] = [
     [0x27, 0x14, 0x00], [0x27, 0x15, 0x00], [0x27, 0x19, 0x00], [0x27, 0x1A, 0x00]
 ];
 
@@ -136,6 +162,8 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
     readonly events = new EventEmitter();
 
     private readonly civ: number;
+    readonly profile: IcomProfile;
+    private readonly pollList: number[][];
     private rx: number[] = [];
 
     /* state */
@@ -186,15 +214,27 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
     private lastCommand: number[] = [];
     private readonly bandMemory = new Map<string, { frequency: number; mode: string }>();
 
-    constructor(device: string, baudRate: number, civAddress = 0x94) {
+    constructor(device: string, baudRate: number, civAddress?: number, model = "ic7300") {
+        const profile = ICOM_PROFILES[model] ?? ICOM_PROFILES.ic7300!;
         super({
-            name: "IC-7300",
+            name: profile.model,
             device,
             baudRate,
             pollIntervalMs: 100,
             rxTimeoutMs: 15_000,
         });
-        this.civ = civAddress;
+        this.profile = profile;
+        this.civ = civAddress ?? profile.civ;
+        this.pollList = profile.scope ? [...SLOW_POLL, ...SCOPE_POLL] : SLOW_POLL;
+    }
+
+    /* bands of this model */
+    bands() {
+        return IC7300_BANDS.filter(b => b.high <= this.profile.maxHz);
+    }
+
+    private notConnected(): Error {
+        return new Error(`${this.profile.model} not connected`);
     }
 
     /* ------------------------------------------------------------ frames */
@@ -211,7 +251,7 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
     }
 
     private sendChecked(cmd: number[], data: number[] = []): void {
-        if (!this.isConnected()) throw new Error("IC-7300 not connected");
+        if (!this.isConnected()) throw this.notConnected();
         this.send(cmd, data);
     }
 
@@ -283,7 +323,7 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
                 return;
 
             case 0x11:
-                this.att = rest[0] === 0x20 ? 20 : 0;
+                this.att = fromBcdByte(rest[0] ?? 0);
                 return;
 
             case 0x14:
@@ -397,7 +437,12 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
             this.scopeSpeed = rest[2]!;
             return;
         }
-        if (sub !== 0x00 || rest.length < 4) return;
+        if (sub !== 0x00 || rest.length < 4 || !this.profile.scope) return;
+        // IC-7610: 00 = MAIN, 01 = SUB scope - only the main one
+        if (rest[1] !== 0x00) return;
+
+        const points = this.profile.scope.points;
+        const scale = 160 / this.profile.scope.max;
 
         // 27 00 <scope> <division> <max division> ...
         const division = fromBcdByte(rest[2]!);
@@ -430,28 +475,31 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
 
             this.scopePart = {
                 line: { lowHz: low, highHz: high, centerHz: center, spanHz: span, mode, outOfRange: payload[11] === 0x01 },
-                data: new Uint8Array(475),
+                data: new Uint8Array(points),
                 length: 0
             };
 
             // LAN / single frame: data follows the header
             const inline = payload.slice(12);
             if (inline.length) {
-                this.scopePart.data.set(inline.slice(0, 475));
-                this.scopePart.length = Math.min(475, inline.length);
+                this.scopePart.data.set(inline.slice(0, points));
+                this.scopePart.length = Math.min(points, inline.length);
             }
         }
         else if (this.scopePart) {
             const offset = (maxDivision > 1 ? division - 2 : division - 1) * 50;
-            if (offset >= 0 && offset < 475) {
-                const chunk = payload.slice(0, 475 - offset);
+            if (offset >= 0 && offset < points) {
+                const chunk = payload.slice(0, points - offset);
                 this.scopePart.data.set(chunk, offset);
                 this.scopePart.length = Math.max(this.scopePart.length, offset + chunk.length);
             }
         }
 
         if (this.scopePart && division === maxDivision) {
-            const line = { ...this.scopePart.line, data: this.scopePart.data.slice(0, this.scopePart.length || 475) } as ScopeLine;
+            const data = this.scopePart.data.slice(0, this.scopePart.length || points);
+            // the page draws 0-160 (IC-7300 range)
+            if (scale !== 1) for (let i = 0; i < data.length; i++) data[i] = Math.min(160, Math.round(data[i]! * scale));
+            const line = { ...this.scopePart.line, data } as ScopeLine;
             this.scopePart = null;
             this.lastScopeAt = Date.now();
             this.events.emit("scope", line);
@@ -466,7 +514,7 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
     }
 
     private updateScopeOutput(): void {
-        if (!this.isConnected()) return;
+        if (!this.isConnected() || !this.profile.scope) return;
         const want = this.scopeListeners > 0;
         if (want === this.scopeOutput) return;
         if (want) {
@@ -479,6 +527,63 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
         this.scopeOutput = want;
     }
 
+    /* ------------------------------------------------------------ scope from the SDR (IC-7600) */
+
+    private sdrScope = false;
+    private sdrFloor: number | null = null;
+
+    /* the scope WebSocket says whether the SDR feeds this page */
+    setSdrScope(active: boolean): void {
+        this.sdrScope = active;
+        if (!active) this.sdrFloor = null;
+    }
+
+    /*
+     * One SDR spectrum (dB per bin, DC in the middle) -> a scope line
+     * around the operating frequency with the chosen span, 475 points,
+     * level 0-160 like the IC-7300 (~80 dB range, noise floor near the
+     * bottom, REF moves it).
+     */
+    sdrScopeLine(db: Float32Array, centerHz: number, fsHz: number): ScopeLine | null {
+
+        if (!this.frequency || !fsHz) return null;
+
+        const n = 475;
+        const span = this.scopeSpanHz;
+        const low = this.frequency - span / 2;
+        const bins = db.length;
+        const binHz = fsHz / bins;
+        const data = new Uint8Array(n);
+        const values = new Float32Array(n);
+        let outOfRange = false;
+
+        for (let i = 0; i < n; i++) {
+            const f0 = low + span * i / n;
+            const f1 = low + span * (i + 1) / n;
+            let b0 = Math.floor((f0 - centerHz) / binHz + bins / 2);
+            let b1 = Math.floor((f1 - centerHz) / binHz + bins / 2);
+            if (b0 < 0 || b1 >= bins) { outOfRange = true; values[i] = -200; continue; }
+            if (b1 < b0) b1 = b0;
+            let peak = -200;
+            for (let b = b0; b <= b1; b++) if (db[b]! > peak) peak = db[b]!;
+            values[i] = peak;
+        }
+
+        // noise floor: 20 % percentile, smoothed
+        const sorted = Array.from(values).filter(v => v > -199).sort((a, b) => a - b);
+        if (sorted.length) {
+            const floor = sorted[Math.floor(sorted.length * 0.2)]!;
+            this.sdrFloor = this.sdrFloor === null ? floor : this.sdrFloor * 0.9 + floor * 0.1;
+        }
+        const bottom = (this.sdrFloor ?? -100) - 8 - this.scopeRef;
+        for (let i = 0; i < n; i++) {
+            data[i] = values[i]! <= -199 ? 0 : Math.max(0, Math.min(160, Math.round((values[i]! - bottom) * 2)));
+        }
+
+        this.lastScopeAt = Date.now();
+        return { lowHz: low, highHz: low + span, centerHz: this.frequency, spanHz: span, mode: "center", outOfRange, data };
+    }
+
     /* ------------------------------------------------------------ polling */
 
     protected override onConnected(): void {
@@ -486,7 +591,7 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
         this.send([0x03]);
         this.send([0x04]);
         // all settings once at the start (afterwards one per poll)
-        for (const item of SLOW_POLL) this.send(item);
+        for (const item of this.pollList) this.send(item);
         this.updateScopeOutput();
     }
 
@@ -518,10 +623,10 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
 
         // slow: settings, one per 2 ticks (all ~7 s)
         if (this.tick % 2 === 0) {
-            let item = SLOW_POLL[this.slowIndex % SLOW_POLL.length]!;
+            let item = this.pollList[this.slowIndex % this.pollList.length]!;
             this.slowIndex++;
             if (!this.vfoBSupported && (item[0] === 0x25 || item[0] === 0x26)) {
-                item = SLOW_POLL[this.slowIndex % SLOW_POLL.length]!;
+                item = this.pollList[this.slowIndex % this.pollList.length]!;
                 this.slowIndex++;
             }
             this.send(item);
@@ -623,7 +728,7 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
         if (["FT8", "FT4", "DIGI", "DATA", "PKT", "PSK"].includes(m)) { data = true; m = frequency < 10_000_000 ? "LSB" : "USB"; }
         if (m === "SSB") m = frequency < 10_000_000 ? "LSB" : "USB";
         if (m === "CW-L") m = "CW-R";
-        if (!(m in IC7300_MODES)) throw new Error(`Unsupported IC-7300 mode: ${mode}`);
+        if (!(m in IC7300_MODES)) throw new Error(`Unsupported ${this.profile.model} mode: ${mode}`);
         if (data && !DATA_CAPABLE.has(m)) data = false;
         return { name: m, data };
     }
@@ -631,7 +736,7 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
     /* ------------------------------------------------------------ remote page */
 
     private bandOf(hz: number): string {
-        return IC7300_BANDS.find(b => hz >= b.low && hz <= b.high)?.name ?? "";
+        return this.bands().find(b => hz >= b.low && hz <= b.high)?.name ?? "";
     }
 
     getState() {
@@ -640,6 +745,7 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
         const sUnits = sDb >= 0 ? 9 : Math.max(0, 9 + sDb / 6);
 
         return {
+            model: this.profile.model,
             connected: this.isConnected(),
             error: this.getLastError(),
             civAddress: this.civ,
@@ -657,6 +763,7 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
             tuner: { on: this.tunerOn, tuning: this.tuning },
             preamp: this.preamp,
             att: this.att,
+            attSteps: this.profile.att,
             agc: (["OFF", "FAST", "MID", "SLOW"] as const)[this.agc] ?? "MID",
             nb: this.nb,
             nr: this.nr,
@@ -686,7 +793,9 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
                 alc: Math.round(this.alcRaw / 120 * 100)
             },
             scope: {
-                output: this.scopeOutput,
+                /* radio = 27 00 over CI-V; sdr = made from the SDR (IC-7600) */
+                source: this.profile.scope ? "radio" : this.sdrScope ? "sdr" : "none",
+                output: this.profile.scope ? this.scopeOutput : this.sdrScope,
                 mode: this.scopeMode,
                 spanHz: this.scopeSpanHz,
                 ref: this.scopeRef,
@@ -712,20 +821,20 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
 
             case "frequency": {
                 const hz = num();
-                if (hz < 30_000 || hz > 74_800_000) throw new Error("Frequency out of range (0.03-74.8 MHz)");
-                if (!this.isConnected()) throw new Error("IC-7300 not connected");
+                if (hz < 30_000 || hz > this.profile.maxHz) throw new Error(`Frequency out of range (0.03-${this.profile.maxHz / 1e6} MHz)`);
+                if (!this.isConnected()) throw this.notConnected();
                 const band = this.bandOf(this.frequency);
                 if (band) this.bandMemory.set(band, { frequency: this.frequency, mode: this.mode });
                 this.setFrequency(hz);
                 return;
             }
             case "frequencyB": {
-                if (!this.isConnected()) throw new Error("IC-7300 not connected");
+                if (!this.isConnected()) throw this.notConnected();
                 this.setFrequencyB(num());
                 return;
             }
             case "mode":
-                if (!this.isConnected()) throw new Error("IC-7300 not connected");
+                if (!this.isConnected()) throw this.notConnected();
                 this.setMode(String(value), this.frequency);
                 return;
             case "data": {
@@ -743,9 +852,9 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
                 return;
             }
             case "band": {
-                const band = IC7300_BANDS.find(b => b.name === String(value));
+                const band = this.bands().find(b => b.name === String(value));
                 if (!band) throw new Error(`Unknown band ${value}`);
-                if (!this.isConnected()) throw new Error("IC-7300 not connected");
+                if (!this.isConnected()) throw this.notConnected();
                 const current = this.bandOf(this.frequency);
                 if (current) this.bandMemory.set(current, { frequency: this.frequency, mode: this.mode });
                 const memory = this.bandMemory.get(band.name);
@@ -758,7 +867,7 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
                 this.tx = bool();
                 return;
             case "tune":
-                if (!this.isConnected()) throw new Error("IC-7300 not connected");
+                if (!this.isConnected()) throw this.notConnected();
                 void this.tune();
                 return;
             case "tuner":
@@ -766,7 +875,7 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
                 this.tunerOn = bool();
                 return;
             case "split":
-                if (!this.isConnected()) throw new Error("IC-7300 not connected");
+                if (!this.isConnected()) throw this.notConnected();
                 this.setSplit(bool());
                 return;
             case "vfo":
@@ -832,9 +941,12 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
                 fn(0x02, p); this.preamp = p; return;
             }
             case "att": {
-                const on = num() > 0 || bool();
-                this.sendChecked([0x11], [on ? 0x20 : 0x00]);
-                this.att = on ? 20 : 0;
+                // a step of this model (dB); true / "on" = the first step above 0
+                const steps = this.profile.att;
+                let db = value === true || value === "on" ? steps[1]! : Math.round(num());
+                if (!steps.includes(db)) db = steps.reduce((a, b) => Math.abs(b - db) < Math.abs(a - db) ? b : a, 0);
+                this.sendChecked([0x11], [bcdByte(db)]);
+                this.att = db;
                 return;
             }
             case "agc": {
@@ -859,7 +971,7 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
                 // 17: up to 30 characters per frame
                 const text = String(value ?? "").toUpperCase().replace(/[^A-Z0-9 /?.,=+\-@^]/g, "");
                 if (!text) throw new Error("CW text empty");
-                if (!this.isConnected()) throw new Error("IC-7300 not connected");
+                if (!this.isConnected()) throw this.notConnected();
                 for (let i = 0; i < text.length; i += 30) {
                     this.send([0x17], [...Buffer.from(text.slice(i, i + 30), "ascii")]);
                 }
@@ -878,11 +990,12 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
             case "scopeSpan": {
                 const span = num();
                 if (!IC7300_SPANS.includes(span)) throw new Error(`Span: ${IC7300_SPANS.join(", ")} Hz`);
-                this.sendChecked([0x27, 0x15], [0x00, ...freqToBcd(span / 2)]);
+                if (this.profile.scope) this.sendChecked([0x27, 0x15], [0x00, ...freqToBcd(span / 2)]);
                 this.scopeSpanHz = span;
                 return;
             }
             case "scopeMode": {
+                if (!this.profile.scope) throw new Error("The SDR scope has the centre mode only");
                 const index = ["center", "fixed"].indexOf(String(value));
                 if (index < 0) throw new Error("Scope mode center / fixed");
                 this.sendChecked([0x27, 0x14], [0x00, index]);
@@ -892,6 +1005,7 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
             case "scopeRef": {
                 const db = Math.max(-20, Math.min(20, Math.round(num() * 2) / 2));
                 const hundredths = Math.round(Math.abs(db) * 100);
+                if (!this.profile.scope) { this.scopeRef = db; return; }
                 this.sendChecked([0x27, 0x19], [0x00, bcdByte(Math.floor(hundredths / 100)), bcdByte(hundredths % 100), db < 0 ? 0x01 : 0x00]);
                 this.scopeRef = db;
                 return;
@@ -899,6 +1013,7 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
             case "scopeSpeed": {
                 const index = ["FAST", "MID", "SLOW"].indexOf(String(value).toUpperCase());
                 if (index < 0) throw new Error("Scope speed FAST / MID / SLOW");
+                if (!this.profile.scope) { this.scopeSpeed = index; return; }
                 this.sendChecked([0x27, 0x1A], [0x00, index]);
                 this.scopeSpeed = index;
                 return;

@@ -76,6 +76,13 @@ export function sdrRunning(): boolean {
 
 /* browser pages that use the SDR (the hunter must not move it then) */
 export function sdrViewers(): number {
+    let count = scopeWants ? 1 : 0;
+    for (const client of clients) if (wanting.get(client) !== false) count++;
+    return count;
+}
+
+/* browser pages that show the SDR waterfall (they move the SDR themselves) */
+export function sdrBrowserViewers(): number {
     let count = 0;
     for (const client of clients) if (wanting.get(client) !== false) count++;
     return count;
@@ -108,7 +115,7 @@ function syncFft(): void {
         fftSent = null;
         return;
     }
-    const need = sdrViewers() > 0 || sweepRunning();
+    const need = sdrViewers() > 0 || sweepRunning() || spectrumListeners.size > 0;
     if (need === fftSent) return;
     fftSent = need;
     sdrCommand(`fft ${need ? 1 : 0}`);
@@ -116,7 +123,64 @@ function syncFft(): void {
 
 export function sdrCommand(line: string): void {
     if (!sdrProcess?.stdin) return;
+    noteCommand(line);
     try { sdrProcess.stdin.write(line.endsWith("\n") ? line : `${line}\n`); } catch { /* process gone */ }
+}
+
+
+/* ------------------------------------------------------------------
+ * Spectrum for other pages (IC-7600 scope): the same FFT the waterfall
+ * gets, with the SDR centre and sample rate it belongs to.
+ * ------------------------------------------------------------------ */
+
+type SpectrumListener = (db: Float32Array, centerHz: number, fsHz: number) => void;
+const spectrumListeners = new Set<SpectrumListener>();
+let centerHz = 14_100_000;      // shack-sdr starts on 14.1 MHz
+let fsHz = 2_000_000;
+let scopeWants = false;
+let lastSpectrumAt = 0;
+
+/* what the SDR is tuned to: from every command sent */
+function noteCommand(line: string): void {
+    const freq = /^freq\s+([\d.]+)/.exec(line);
+    if (freq) centerHz = Number(freq[1]);
+    const fs = /^fs\s+([\d.]+)/.exec(line);
+    if (fs) fsHz = Number(fs[1]);
+}
+
+export function sdrCenter(): { centerHz: number; fsHz: number } {
+    return { centerHz, fsHz };
+}
+
+export function subscribeSdrSpectrum(listener: SpectrumListener): () => void {
+    spectrumListeners.add(listener);
+    syncFft();
+    return () => {
+        spectrumListeners.delete(listener);
+        syncFft();
+    };
+}
+
+/* a transceiver page shows a scope made from the SDR: keep it running */
+export function sdrForScope(want: boolean): void {
+    if (scopeWants === want) {
+        if (want && !sdrProcess) void startSdrProcess();
+        return;
+    }
+    scopeWants = want;
+    updateSdr(want ? "connect" : "request");
+}
+
+function emitSpectrum(frame: Buffer): void {
+    const now = Date.now();
+    if (!spectrumListeners.size || now - lastSpectrumAt < 50) return;
+    lastSpectrumAt = now;
+    const bins = frame.readUInt16LE(0);
+    const db = new Float32Array(bins);
+    for (let i = 0; i < bins; i++) db[i] = frame.readFloatLE(2 + i * 4);
+    for (const listener of spectrumListeners) {
+        try { listener(db, centerHz, fsHz); } catch { /* listener error */ }
+    }
 }
 
 function broadcastSpectrum(frame: Buffer): void {
@@ -177,6 +241,8 @@ function processSdrData(data: Buffer): void {
                 frameLen
             );
 
+        if (bins !== 512) emitSpectrum(frame);
+
         const now = Date.now();
 
         if (now - lastBroadcastTime < STREAM_INTERVAL_MS) {
@@ -208,7 +274,7 @@ let stopping: Promise<void> | null = null;
 let orphansChecked = false;
 
 function wantedBy(): number {
-    let count = hunterWants ? 1 : 0;
+    let count = (hunterWants ? 1 : 0) + (scopeWants ? 1 : 0);
     for (const client of clients) {
         if (wanting.get(client) !== false) count++;
     }
@@ -677,6 +743,7 @@ export function startSdrWebSocket(server: Server): void {
                     }
 
                     if (line) {
+                        noteCommand(line);
                         sdrProcess.stdin.write(line);
                     }
                 }

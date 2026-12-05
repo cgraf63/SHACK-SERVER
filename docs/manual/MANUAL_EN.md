@@ -31,7 +31,7 @@ SHACK-SERVER collects this data, fuses it, rates it and shows it on one dashboar
 - **Logbook** with ADIF import and export, automatic upload to **QRZ.com**, **Club Log** and **LoTW**, and QSOs taken over from **WSJT-X**.
 - **DXCC table** and **current DXpeditions**, compared with your own log.
 - **Contest console** for several operators with its own contest log and Cabrillo export.
-- **Remote control** of the transceiver over the internet, with audio and microphone, for the Yaesu FTDX10, Yaesu FTX-1, Icom IC-7300 and RGO ONE; support for the CTR2-MIDI controller.
+- **Remote control** of the transceiver over the internet, with audio and microphone, for the Yaesu FTDX10, Yaesu FTX-1, Icom IC-7300 / IC-7600 / IC-7610 and RGO ONE; support for the CTR2-MIDI controller.
 - **Built-in SDR** (SDRplay RSP1B) with spectrum and waterfall.
 - **Antenna rotator** via Hamlib.
 - **Phone app** with a portable log for POTA, SOTA and WWFF.
@@ -56,7 +56,7 @@ The server is written in **TypeScript** and runs on **Node.js**. The browser int
 
 The data is kept in an **SQLite** database. It can be backed up while SHACK-SERVER is running; the built-in backup copies it daily to Dropbox, Google Drive, OneDrive or a NAS (see [Backup](#backup)).
 
-The transceivers are controlled by SHACK-SERVER's own drivers (Yaesu FTDX10, Yaesu FTX-1, RGO ONE, Icom IC-7300, Icom CI-V, QRP Labs QMX) and by the **Hamlib** library for about 400 more models.
+The transceivers are controlled by SHACK-SERVER's own drivers (Yaesu FTDX10, Yaesu FTX-1, RGO ONE, Icom IC-7300 / IC-7600 / IC-7610, Icom CI-V, QRP Labs QMX) and by the **Hamlib** library for about 400 more models.
 
 External services such as QRZ.com, Club Log, LoTW, SOTA, POTA, NOAA and SIDC are integrated so that everything comes together on one dashboard.
 
@@ -128,7 +128,7 @@ Actual Propagation compares the model (NOAA/SIDC) with reality (the number of cu
 
 The **Station** area shows the active transceiver with name, CAT status, frequency, mode and power. To the left you choose the active transceiver from the ones set up; only one is active at a time.
 
-If a transceiver with its own remote page is active (FTDX10, FTX-1, IC-7300, RGO ONE), the button with its name opens that page (see [Remote control](#remote-control)).
+If a transceiver with its own remote page is active (FTDX10, FTX-1, IC-7300, IC-7600, IC-7610, RGO ONE), the button with its name opens that page (see [Remote control](#remote-control)).
 
 ## Rotator control
 
@@ -193,7 +193,7 @@ The same two lines are available at the bottom of the **contest console**, switc
 
 ![Voice keyer: eight messages](images/voice-keyer.jpg)
 
-The voice keyer plays recorded messages (CQ, report, TU, your callsign …) into the **USB sound card** of the transceiver, the same path as the remote microphone, and keys the transceiver by CAT (PTT). It works with the FTDX10, FTX-1, IC-7300, RGO ONE and Hamlib, in SSB, AM and FM; it does not transmit in CW.
+The voice keyer plays recorded messages (CQ, report, TU, your callsign …) into the **USB sound card** of the transceiver, the same path as the remote microphone, and keys the transceiver by CAT (PTT). It works with the FTDX10, FTX-1, IC-7300, IC-7600, IC-7610, RGO ONE and Hamlib, in SSB, AM and FM; it does not transmit in CW.
 
 **Recording** on the page *Voice keyer* (button ✎ at the right of the line, or the link in the settings): each of the 8 messages has a name for its button and these buttons:
 
@@ -402,6 +402,8 @@ SHACK-SERVER controls all transceivers through one common interface. That is why
 | Yaesu FTX-1 | USB / CAT, own driver | integrated, with remote page |
 | RGO ONE | USB / CAT, own driver | integrated, with remote page |
 | Icom IC-7300, IC-7300MK2 | USB / CI-V, own driver | integrated, with remote page and scope; test on the radio pending |
+| Icom IC-7610 | USB / CI-V, own driver | integrated, with remote page and scope (main receiver); test on the radio pending |
+| Icom IC-7600 | USB / CI-V, own driver | integrated, with remote page; scope and waterfall from the SDR (RSP1B); test on the radio pending |
 | Icom IC-705 and other Icom | USB / CI-V, own driver | prepared, hardware test pending |
 | QRP Labs QMX / QMX+ | USB / CAT, own driver | integrated, with remote page; test on the radio pending |
 | about 400 more models | Hamlib | integrated |
@@ -482,6 +484,13 @@ If the IC-7300 (or IC-7300MK2) is the active transceiver, the **IC-7300** button
 - **PTT** (hold the button or the space bar), TUNE, SPLIT, A⇄B, A=B, RIT.
 
 Settings on the IC-7300: *SET › Connectors › CI-V*: **CI-V USB Baud Rate** 115200, **CI-V Address** 94h (IC-7300MK2: B6h), **CI-V Transceive** ON, **CI-V USB Echo Back** OFF. In SHACK-SERVER choose the driver **Icom IC-7300 / IC-7300MK2**.
+
+### IC-7610 and IC-7600
+
+The same page exists for the **IC-7610** and the **IC-7600** (button **IC-7610** or **IC-7600** on the dashboard, driver **Icom IC-7610** or **Icom IC-7600**). The title shows the model, the attenuator switches in steps of 6 / 12 / 18 dB, 4 m is not there.
+
+- **IC-7610:** spectrum and waterfall come from the radio (main receiver), as on the IC-7300. On the radio *SET › Connectors › CI-V*: **CI-V USB Port** "Unlink from [REMOTE]", **CI-V USB Baud Rate** 115200 (both needed for the scope data), **CI-V Address** 98h, **CI-V Transceive** ON. Of the two USB serial ports use the first one.
+- **IC-7600:** it sends **no scope data over CI-V** (that came with the IC-7300 / IC-7610). With an **SDR (RSP1B)** at SHACK-SERVER the page makes spectrum and waterfall from the SDR: around the transceiver frequency, with span and REF as usual; the SDR follows the transceiver while the page is open (and the DX Hunter waits meanwhile). The SDR needs the antenna too, e.g. through a receive splitter or the transceiver's receive-antenna output, if it has one. Without an SDR the page shows a note, everything else works. On the radio *SET › Others*: **CI-V Baud Rate** 19200 (or Auto), **CI-V Address** 7Ah, **CI-V Transceive** ON.
 
 ## QRP Labs QMX / QMX+
 
@@ -564,7 +573,7 @@ A spot only tells you that *somebody somewhere* hears a station. The **DX Hunter
 
 **Listen with TRX or SDR** (buttons at the top left):
 
-- **TRX**: the active transceiver (CAT, USB audio, S-meter; FTDX10, FTX-1, IC-7300, RGO ONE …). It is busy while hunting. As soon as you turn the VFO or click a spot, the hunter pauses for a few minutes and leaves you the frequency. With nothing to check it returns to your frequency and mode. While the beacon monitor or the voice keyer runs, it waits.
+- **TRX**: the active transceiver (CAT, USB audio, S-meter; FTDX10, FTX-1, IC-7300, IC-7600, IC-7610, RGO ONE …). It is busy while hunting. As soon as you turn the VFO or click a spot, the hunter pauses for a few minutes and leaves you the frequency. With nothing to check it returns to your frequency and mode. While the beacon monitor or the voice keyer runs, it waits.
 - **SDR**: the RSP1B demodulates the spot frequency itself, the **transceiver stays free** for operating. While a page shows the SDR waterfall (SDR page, remote page), the hunter does not move the SDR and waits. DISCONNECT on the SDR page also stops the hunter for a few minutes. The SDR program with audio is built on the Pi by *Software update* (the SDRplay API must be installed).
 
 **CW / SSB** and the band buttons narrow it down (no band selected = all bands), **HUNT / STOP** switches it on and off; the setting survives a restart.

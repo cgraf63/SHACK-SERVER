@@ -10,6 +10,8 @@ export interface RadioConfig {
         | "ftdx10"
         | "icom"
         | "ic7300"
+        | "ic7600"
+        | "ic7610"
         | "qmx"
         | "hamlib"
         | "demo";

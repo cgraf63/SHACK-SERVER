@@ -619,6 +619,8 @@ async function updateStationInline() {
             "rgo-one": { label: "RGO ONE", url: "/rgo-remote.html" },
             "ftx-1": { label: "FTX-1", url: "/ftx1" },
             "ic7300": { label: "IC-7300", url: "/ic7300" },
+            "ic7600": { label: "IC-7600", url: "/ic7600" },
+            "ic7610": { label: "IC-7610", url: "/ic7610" },
             "qmx": { label: "QMX", url: "/qmx" }
         };
 

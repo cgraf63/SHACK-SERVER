@@ -1,5 +1,8 @@
 /*
- * IC-7300 remote page (/ic7300)
+ * Icom remote page (/ic7300, /ic7600, /ic7610) - one page for the
+ * three models; the server says which one (state.model) and where the
+ * scope comes from (state.scope.source: radio = CI-V, sdr = made from
+ * the SDR for the IC-7600, none).
  *
  *   GET  /api/ic7300           state, polled every 300 ms
  *   POST /api/ic7300/control   { control, value }
@@ -237,12 +240,28 @@
         if (out) out.textContent = `${value}${suffix}`;
     }
 
+    const SETTINGS_HINT = {
+        "IC-7300": "IC-7300 settings: SET › Connectors › CI-V: CI-V USB Baud Rate 115200, CI-V Transceive ON, CI-V USB Echo Back OFF.",
+        "IC-7610": "IC-7610 settings: SET › Connectors › CI-V: CI-V USB Port \"Unlink from [REMOTE]\", CI-V USB Baud Rate 115200, CI-V Transceive ON, CI-V USB Echo Back OFF.",
+        "IC-7600": "IC-7600 settings: SET › Others: CI-V Baud Rate 19200 (or Auto), CI-V Address 7Ah, CI-V Transceive ON. The IC-7600 sends no spectrum over CI-V – with an SDR (RSP1B) the scope comes from the SDR."
+    };
+    let modelShown = "";
+
+    function showModel(model) {
+        if (!model || model === modelShown) return;
+        modelShown = model;
+        document.title = `SHACK-SERVER – ${model} Remote`;
+        const brand = $("brand-model");
+        if (brand) brand.textContent = model;
+        document.querySelectorAll("[data-model-text]").forEach(el => { el.textContent = model; });
+    }
+
     function render(s) {
 
         state = s;
-
+        showModel(s.model);
         $("conn").className = `conn ${s.connected ? "ok" : "bad"}`;
-        $("conn-text").textContent = s.connected ? `CONNECTED · ${s.name || "IC-7300"}` : `NOT CONNECTED${s.error ? ` · ${s.error}` : ""}`;
+        $("conn-text").textContent = s.connected ? `CONNECTED · ${s.name || s.model || "IC-7300"}` : `NOT CONNECTED${s.error ? ` · ${s.error}` : ""}`;
 
         // frequency (keep the local value while a change is on its way)
         if (pending && Date.now() - pending < 1200) {
@@ -262,7 +281,7 @@
         const icons = [
             [s.tx ? "TX" : "RX", s.tx ? "tx" : "rx"],
             [s.preamp ? `P.AMP${s.preamp}` : "P.AMP", s.preamp ? "on" : ""],
-            ["ATT", s.att ? "on" : ""],
+            [s.att && (s.attSteps || []).length > 2 ? `ATT ${s.att}dB` : "ATT", s.att ? "on" : ""],
             [`AGC-${s.agc[0]}`, "on"],
             ["NB", s.nb ? "on" : ""],
             ["NR", s.nr ? "on" : ""],
@@ -311,7 +330,14 @@
         setSlider("af", s.levels.af, " %");
 
         // scope bar
-        $("sc-mode").textContent = s.scope.mode === "center" ? "CENT" : "FIX";
+        $("sc-mode").textContent = s.scope.source === "sdr" ? "SDR" : s.scope.mode === "center" ? "CENT" : "FIX";
+        $("sc-mode").title = s.scope.source === "sdr" ? "Scope made from the SDR (RSP1B) – centre mode" : "Centre / fixed mode";
+        $("sc-speed").style.visibility = s.scope.source === "radio" ? "" : "hidden";
+        $("sc-speed-label").style.visibility = s.scope.source === "radio" ? "" : "hidden";
+        if (s.scope.source === "none") {
+            $("scope-msg").style.display = "";
+            $("scope-msg").textContent = `The ${s.model} sends no spectrum over CI-V. With an SDR (RSP1B) at SHACK-SERVER the scope and waterfall come from the SDR.`;
+        }
         $("sc-span").textContent = spanText(s.scope.spanHz);
         $("sc-ref").textContent = `${s.scope.ref > 0 ? "+" : ""}${s.scope.ref.toFixed(1)} dB`;
         $("sc-speed").textContent = s.scope.speed;
@@ -320,8 +346,8 @@
             `CI-V address ${s.civAddress.toString(16).toUpperCase()}h · ` +
             `${s.connected ? "connected" : "not connected"}<br>` +
             `VFO B: ${s.vfoBKnown ? "read with command 25/26" : "firmware without 25/26 - VFO B is set by switching VFOs"}<br>` +
-            `Scope: ${s.scope.output ? "output on" : "off"}${s.scope.lastLineAgeMs !== null ? `, last sweep ${s.scope.lastLineAgeMs} ms ago` : ""}<br>` +
-            "IC-7300 settings: SET › Connectors › CI-V: CI-V USB Baud Rate 115200, CI-V Transceive ON, CI-V USB Echo Back OFF.";
+            `Scope: ${s.scope.source === "sdr" ? "from the SDR" : s.scope.source === "none" ? "none (no SDR)" : s.scope.output ? "output on" : "off"}${s.scope.lastLineAgeMs !== null ? `, last sweep ${s.scope.lastLineAgeMs} ms ago` : ""}<br>` +
+            (SETTINGS_HINT[s.model] || SETTINGS_HINT["IC-7300"]);
 
     }
 
@@ -332,9 +358,9 @@
             if (response.status === 409) {
                 $("notice").classList.add("show");
                 $("notice-text").innerHTML =
-                    `<b>The active transceiver is not an IC-7300.</b><br>` +
+                    `<b>The active transceiver is not an Icom IC-7300 / IC-7600 / IC-7610.</b><br>` +
                     `${data.activeRadio ? `Active: ${data.activeRadio.name}.<br>` : ""}` +
-                    `Select the IC-7300 in the <a href="/">dashboard</a>.`;
+                    `Select the Icom transceiver in the <a href="/">dashboard</a>.`;
             }
             else if (response.ok) {
                 $("notice").classList.remove("show");
@@ -416,7 +442,12 @@
         bindToggle("tuner", "tuner");
         bindToggle("split", "split");
         bindToggle("rit", "rit");
-        $("att").addEventListener("click", () => control("att", state?.att ? 0 : 20));
+        // ATT: IC-7300 on / off (20 dB), IC-7600 / IC-7610 0 → 6 → 12 → 18 dB
+        $("att").addEventListener("click", () => {
+            const steps = state?.attSteps?.length ? state.attSteps : [0, 20];
+            const i = steps.indexOf(state?.att ?? 0);
+            control("att", steps[(i + 1) % steps.length]);
+        });
 
         bindSlider("pbtIn", "pbtIn", " Hz");
         bindSlider("pbtOut", "pbtOut", " Hz");
@@ -442,7 +473,10 @@
         $("rit-clear").addEventListener("click", () => control("ritOffset", 0));
 
         // scope bar
-        $("sc-mode").addEventListener("click", () => control("scopeMode", state?.scope.mode === "center" ? "fixed" : "center"));
+        $("sc-mode").addEventListener("click", () => {
+            if (state?.scope.source !== "radio") return;
+            control("scopeMode", state?.scope.mode === "center" ? "fixed" : "center");
+        });
         const spanBy = d => {
             const spans = tables.spans.length ? tables.spans : [5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000];
             const i = Math.max(0, spans.indexOf(state?.scope.spanHz ?? 50000));

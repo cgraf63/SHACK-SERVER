@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#05080f">
-<title>SHACK-SERVER – IC-7300 Remote</title>
+<title>SHACK-SERVER – Icom Remote</title>
 <link rel="icon" type="image/png" href="/assets/app/icon-192.png">
 
 <style>
@@ -608,7 +608,7 @@ input[type=text] {
     font-variant-numeric: tabular-nums;
 }
 
-/* overlay when the IC-7300 is not the active transceiver */
+/* overlay when no Icom IC-7300 / 7600 / 7610 is the active transceiver */
 .notice {
     position: fixed;
     inset: 0;
@@ -677,7 +677,7 @@ input[type=text] {
 <body>
 
 <div class="top">
-    <div class="brand">IC-7300<small>REMOTE</small></div>
+    <div class="brand"><span id="brand-model">ICOM</span><small>REMOTE</small></div>
     <div class="conn" id="conn"><i></i><span id="conn-text">CONNECTING …</span></div>
     <div class="spacer"></div>
     <div class="clock" id="clock"></div>
@@ -716,7 +716,7 @@ input[type=text] {
                 <div class="scope" id="scope">
                     <canvas id="spectrum"></canvas>
                     <canvas id="waterfall"></canvas>
-                    <div class="scope-msg" id="scope-msg">Waiting for the spectrum scope of the IC-7300 …</div>
+                    <div class="scope-msg" id="scope-msg">Waiting for the spectrum scope …</div>
                     <div class="scope-hover" id="scope-hover"></div>
                 </div>
 
@@ -730,7 +730,7 @@ input[type=text] {
                     <button class="k sm" id="sc-ref-down">−</button>
                     <span class="val" id="sc-ref">0.0 dB</span>
                     <button class="k sm" id="sc-ref-up">+</button>
-                    <span style="margin-left:10px">SPEED</span>
+                    <span style="margin-left:10px" id="sc-speed-label">SPEED</span>
                     <button class="k sm" id="sc-speed">MID</button>
                     <span class="gap"></span>
                     <span>Click in the scope to tune</span>
@@ -844,7 +844,7 @@ input[type=text] {
         <section class="panel" data-panel="voice" hidden>
             <h3>VOICE MEMORIES (VOICE TX)</h3>
             <div class="row" id="voices"></div>
-            <div class="hint">Plays the voice memories T1 - T8 recorded in the IC-7300 (MENU › VOICE).</div>
+            <div class="hint">Plays the voice memories T1 - T8 recorded in the transceiver (MENU › VOICE).</div>
         </section>
 
         <section class="panel" data-panel="audio" hidden>
@@ -856,7 +856,7 @@ input[type=text] {
                 <label class="slider">VOLUME<input type="range" id="a-vol" min="0" max="200" value="100"><output id="a-vol-v">100</output></label>
                 <label class="slider">AF GAIN (RIG)<input type="range" id="af" min="0" max="100"><output id="af-v"></output></label>
             </div>
-            <div class="hint">Receive audio from the IC-7300 USB sound card (Settings › Audio device). Microphone audio from the browser is not supported yet.</div>
+            <div class="hint">Receive audio from the transceiver's USB sound card (Settings › Audio device). Microphone audio from the browser is not supported yet.</div>
         </section>
 
         <section class="panel" data-panel="info" hidden>
@@ -899,7 +899,7 @@ input[type=text] {
 <div class="notice" id="notice"><div id="notice-text"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="/js/ic7300-remote.js?v=2"></script>
+<script src="/js/ic7300-remote.js?v=3"></script>
 
 </body>
 </html>

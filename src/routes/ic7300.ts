@@ -26,7 +26,7 @@ function activeIc7300(): Ic7300Service | null {
 function notActive(res: import("express").Response): void {
     const active = radioManager.getRadios().find(r => r.active);
     res.status(409).json({
-        error: "The active transceiver is not an IC-7300. Select the IC-7300 in the dashboard.",
+        error: "The active transceiver is not an Icom IC-7300 / IC-7600 / IC-7610. Select it in the dashboard.",
         activeRadio: active ? { id: active.id, name: active.name, protocol: active.protocol } : null
     });
 }
@@ -36,14 +36,17 @@ router.get("/", (_req, res) => {
     if (!radio) return notActive(res);
     const active = radioManager.getRadios().find(r => r.active);
     res.set("Cache-Control", "no-store");
-    res.json({ name: active?.name ?? "IC-7300", ...radio.getState() });
+    res.json({ name: active?.name ?? radio.profile.model, ...radio.getState() });
 });
 
 router.get("/tables", (_req, res) => {
+    const radio = activeIc7300();
     res.json({
+        model: radio?.profile.model ?? "IC-7300",
         modes: Object.keys(IC7300_MODES),
-        bands: IC7300_BANDS.map(({ name, start }) => ({ name, start })),
-        spans: IC7300_SPANS
+        bands: (radio ? radio.bands() : IC7300_BANDS).map(({ name, start }) => ({ name, start })),
+        spans: IC7300_SPANS,
+        attSteps: radio?.profile.att ?? [0, 20]
     });
 });
 

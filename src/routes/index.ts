@@ -106,7 +106,7 @@ router.get('/ftx1', (_req, res) => {
     );
 });
 
-router.get('/ic7300', (_req, res) => {
+router.get(['/ic7300', '/ic7600', '/ic7610'], (_req, res) => {
     res.sendFile(
         path.join(
             __dirname,

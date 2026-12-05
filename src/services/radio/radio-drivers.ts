@@ -125,12 +125,42 @@ const DRIVERS: RadioDriver[] = [
             "With its own remote page and the spectrum scope of the radio.",
         needsCivAddress: true,
         defaultCivAddress: 0x94,
-        create: c => new Ic7300Service(c.device, c.baudRate, c.civAddress ?? 0x94),
+        create: c => new Ic7300Service(c.device, c.baudRate, c.civAddress ?? 0x94, "ic7300"),
+    },
+    {
+        protocol: "ic7610",
+        label: "Icom IC-7610",
+        models: "IC-7610",
+        defaultBaudRate: 115200,
+        baudRates: [9600, 19200, 38400, 57600, 115200],
+        hint:
+            "IC-7610 menu SET > Connectors > CI-V: CI-V USB Port \"Unlink from [REMOTE]\", " +
+            "CI-V USB Baud Rate 115200, CI-V Address 98h, CI-V Transceive ON (the scope data " +
+            "need 115200 and \"Unlink\"). Use the first of the two USB serial ports. " +
+            "With its own remote page and the spectrum scope of the radio (main receiver).",
+        needsCivAddress: true,
+        defaultCivAddress: 0x98,
+        create: c => new Ic7300Service(c.device, c.baudRate, c.civAddress ?? 0x98, "ic7610"),
+    },
+    {
+        protocol: "ic7600",
+        label: "Icom IC-7600",
+        models: "IC-7600",
+        defaultBaudRate: 19200,
+        baudRates: [4800, 9600, 19200],
+        hint:
+            "IC-7600 menu SET > Others: CI-V Baud Rate 19200 (or Auto), CI-V Address 7Ah, " +
+            "CI-V Transceive ON, CI-V USB > REMOTE Transceive Address 00h. " +
+            "With its own remote page. The IC-7600 sends no spectrum over CI-V: " +
+            "with an SDR (RSP1B) at SHACK-SERVER the page shows its scope and waterfall.",
+        needsCivAddress: true,
+        defaultCivAddress: 0x7A,
+        create: c => new Ic7300Service(c.device, c.baudRate, c.civAddress ?? 0x7A, "ic7600"),
     },
     {
         protocol: "icom",
         label: "Icom CI-V",
-        models: "IC-705, IC-7610, IC-9700, …",
+        models: "IC-705, IC-9700, IC-7100, …",
         defaultBaudRate: 115200,
         baudRates: [4800, 9600, 19200, 38400, 57600, 115200],
         hint:

@@ -20,6 +20,10 @@ then reload the page with **Ctrl+F5**.
   great-circle lines per band; QSOs per month, hour, band and mode; top
   countries, farthest QSO, busiest day.
 
+- **Icom IC-7600 and IC-7610**: own drivers and the remote page of the
+  IC-7300 for both. IC-7610 with the spectrum scope of the radio (main
+  receiver), IC-7600 with scope and waterfall made from the SDR (RSP1B) –
+  the IC-7600 sends no scope data over CI-V. Attenuator 6 / 12 / 18 dB.
 - **DX Hunter**: the transceiver – or the SDR, then the transceiver stays
   free – goes through the spots of the stations you still need on all
   bands and listens: CW with the decoder (callsign decoded = HEARD), SSB by
