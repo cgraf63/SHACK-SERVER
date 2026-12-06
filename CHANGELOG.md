@@ -20,6 +20,12 @@ then reload the page with **Ctrl+F5**.
   great-circle lines per band; QSOs per month, hour, band and mode; top
   countries, farthest QSO, busiest day.
 
+- **DX Hunter more reliable**: waits until the transceiver reports the spot
+  frequency before listening, sends a lost frequency command again (up to
+  3 times) and skips a spot the radio does not switch to – before, a lost
+  command looked like "you are operating" and paused the hunter for
+  3 minutes. WAITING now says why (no needed spot, or all checked and which
+  one comes next when). Less load on the server while waiting.
 - **Icom IC-7600 and IC-7610**: own drivers and the remote page of the
   IC-7300 for both. IC-7610 with the spectrum scope of the radio (main
   receiver), IC-7600 with scope and waterfall made from the SDR (RSP1B) –

@@ -213,6 +213,7 @@ class DxHunterService {
     setConfig(patch: Partial<HunterConfig>): HunterConfig {
         const before = this.config;
         this.config = this.sanitize({ ...this.config, ...patch });
+        this.candCache = null;
         if (before.enabled && before.source !== this.config.source) {
             // switch of the source while hunting: release the old one
             this.endDwell(false);
@@ -261,11 +262,74 @@ class DxHunterService {
         return radio as HunterRadio;
     }
 
+    /*
+     * Frequency first, the mode 150 ms later (two commands right after
+     * each other were sometimes lost). The radio confirms by its next
+     * frequency report (FTDX10: once a second) - only then the hunter
+     * listens; without it the command is sent again (3 times at most).
+     */
+    private confirmed = true;
+    private prevHz = 0;
+    private tries = 0;
+    private tuneMode = "";
+    private failed = new Map<string, number>();     // "CALL|band" -> skip until
+
     private tune(radio: HunterRadio, hz: number, mode: string): void {
-        if (radio.getMode() !== mode) radio.setMode(mode, hz);
+        const f = radio.getFrequency();
+        if (!this.tries) this.prevHz = f;
         radio.setFrequency(hz);
         this.tunedHz = hz;
         this.tunedAt = Date.now();
+        this.tuneMode = mode;
+        this.confirmed = false;
+        this.tries++;
+        const modeNow = radio.getMode();
+        const sameMode = modeNow === mode || (mode === "CW" && modeNow.startsWith("CW") && modeNow !== "CW-R" && modeNow !== "CW-L");
+        if (!sameMode) {
+            setTimeout(() => {
+                if (this.tunedHz !== hz || !this.away) return;     // meanwhile elsewhere
+                try { radio.setMode(mode, hz); } catch { /* reported by the next try */ }
+            }, 150).unref?.();
+        }
+    }
+
+    /* true while waiting for the radio to report the spot frequency */
+    private checkTuned(radio: HunterRadio, now: number): boolean {
+        if (this.confirmed || !this.current) return false;
+        const since = now - this.tunedAt;
+        if (since < 1600) return true;              // one frequency report of the radio at least
+
+        const f = radio.getFrequency();
+        if (Math.abs(f - this.tunedHz) <= 60) {
+            this.confirmed = true;
+            const dwell = this.current.until - this.current.startedAt;
+            this.current.startedAt = now;
+            this.current.until = now + dwell;
+            this.decoded = "";
+            this.audioDb = [];
+            this.smeter = [];
+            return false;
+        }
+
+        /* turned by hand meanwhile: neither the old nor the new frequency */
+        if (Math.abs(f - this.prevHz) > 60) {
+            this.pause("You are operating - paused", radio, true);
+            return true;
+        }
+
+        if (this.tries < 3) {
+            console.log(`HUNTER: transceiver still on ${f} Hz, not on ${this.tunedHz} Hz - sending again (${this.tries + 1}/3)`);
+            this.tune(radio, this.tunedHz, this.tuneMode);
+            return true;
+        }
+
+        const c = this.current;
+        console.warn(`HUNTER: transceiver did not switch to ${c.call} ${(c.frequency / 1000).toFixed(3)} MHz - skipped for 10 minutes`);
+        this.failed.set(`${c.call}|${c.band}`, now + 10 * 60_000);
+        this.endDwell(false);
+        this.message = `The transceiver did not switch to ${(c.frequency / 1000).toFixed(3)} MHz – skipped ${c.call}`;
+        this.candCache = null;
+        return true;
     }
 
     private goHome(): void {
@@ -288,6 +352,7 @@ class DxHunterService {
     private userMoved(radio: HunterRadio): boolean {
         const f = radio.getFrequency();
         if (!f) return false;
+        if (this.away && !this.confirmed) return false;     // checkTuned() decides
         if (Date.now() - this.tunedAt < 2500) return false;
         if (this.away) return Math.abs(f - this.tunedHz) > 60;
         return this.home !== null && Math.abs(f - this.home.frequency) > 60;
@@ -310,7 +375,35 @@ class DxHunterService {
 
     /* ------------------------------------------------------------ candidates */
 
+    /*
+     * The list is worked out at most every 2 s (before: 10 times a second
+     * while waiting, plus once per page request) - after every result and
+     * every change of the settings it is fresh.
+     */
+    private candCache: { at: number; list: Candidate[]; cooling: Array<{ call: string; band: string; dueAt: number }> } | null = null;
+
     private candidates(): Candidate[] {
+        if (this.candCache && Date.now() - this.candCache.at < 2000) return this.candCache.list;
+        const cooling: Array<{ call: string; band: string; dueAt: number }> = [];
+        const list = this.computeCandidates(cooling);
+        this.candCache = { at: Date.now(), list, cooling };
+        return list;
+    }
+
+    /* why there is nothing to check (shown as WAITING) */
+    private waitingReason(): string {
+        const cooling = this.candCache?.cooling ?? [];
+        if (!cooling.length) {
+            const modes = [this.config.cw ? "CW" : "", this.config.ssb ? "SSB" : ""].filter(Boolean).join(" / ");
+            const bands = this.config.bands.length ? ` on ${this.config.bands.join(", ")}` : "";
+            return `No needed ${modes} spot${bands} in the last 10 minutes – waiting for new spots`;
+        }
+        const next = cooling.reduce((a, b) => a.dueAt <= b.dueAt ? a : b);
+        const s = Math.max(0, Math.round((next.dueAt - Date.now()) / 1000));
+        return `All ${cooling.length} needed station${cooling.length === 1 ? "" : "s"} checked – next: ${next.call} ${next.band} in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    }
+
+    private computeCandidates(cooling: Array<{ call: string; band: string; dueAt: number }>): Candidate[] {
 
         const needed = settingsService.get().notifications?.needed;
         const flags = {
@@ -350,8 +443,14 @@ class DxHunterService {
             if (seen.has(key)) continue;
             seen.add(key);
 
+            const failedUntil = this.failed.get(key);
+            if (failedUntil && failedUntil > now) continue;
+
             const last = this.results.get(key);
-            if (last && now - last.at < RECHECK[last.status]) continue;
+            if (last && now - last.at < RECHECK[last.status]) {
+                cooling.push({ call, band, dueAt: last.at + RECHECK[last.status] });
+                continue;
+            }
 
             let flag = "";
             try { flag = String(spot.countryCode || "").toLowerCase() || entityFlag(entity.key, entity.name); } catch { /* none */ }
@@ -432,6 +531,7 @@ class DxHunterService {
 
         /* listening to a spot */
         if (this.current) {
+            if (this.checkTuned(radio, now)) return;
             this.measure(radio, now);
             const done = now >= this.current.until
                 || (this.current.mode === "CW" && findCall(this.decoded, this.current.call) !== null && now - this.current.startedAt > 3000);
@@ -444,7 +544,7 @@ class DxHunterService {
         if (!next) {
             if (this.away) this.goHome();
             this.status = "waiting";
-            this.message = "No needed station to check right now";
+            this.message = this.waitingReason();
             return;
         }
 
@@ -453,6 +553,7 @@ class DxHunterService {
         try {
             const hz = Math.round(next.frequency * 1000);
             const mode = next.mode === "CW" ? "CW" : (next.frequency < 10000 && next.band !== "60m" ? "LSB" : "USB");
+            this.tries = 0;
             this.tune(radio, hz, mode);
             this.away = true;
         }
@@ -542,7 +643,7 @@ class DxHunterService {
         const next = this.candidates()[0];
         if (!next) {
             this.status = "waiting";
-            this.message = "No needed station to check right now";
+            this.message = this.waitingReason();
             return;
         }
 
@@ -695,6 +796,7 @@ class DxHunterService {
             snr, text
         });
 
+        this.candCache = null;
         const cutoff = Date.now() - RESULT_KEEP;
         for (const [key, r] of this.results) if (r.at < cutoff) this.results.delete(key);
 
@@ -758,6 +860,7 @@ class DxHunterService {
 
     clear(): void {
         this.results.clear();
+        this.candCache = null;
     }
 }
 
