@@ -38,6 +38,10 @@ import {
 } from "./services/rotator/rotator.service.js";
 
 import {
+    audioMixerBridge
+} from "./services/audio-mixer/audio-mixer.service.js";
+
+import {
     dxpeditionService
 } from "./services/dxpeditions/dxpedition.service.js";
 
@@ -93,6 +97,9 @@ else {
 
     /* Antenna rotator (Hamlib rotctld) */
     rotatorService.start();
+
+    /* SHACK AUDIO MIXER: transmit state of all transceivers -> mute receivers */
+    audioMixerBridge.start();
 
     /* Backup (daily, Settings -> Backup) */
     backupService.start();

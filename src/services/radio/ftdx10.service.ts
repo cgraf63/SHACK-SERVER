@@ -4,8 +4,17 @@ import { FTDX10_CAT } from "./ftdx10/ftdx10.cat.js";
 import { MemoryCwSender } from "../cw/memory-cw-sender.js";
 import { settingsService } from "../settings/settings.service.js";
 
+/*
+ * Transmit state for the audio mixer (mute the receivers while sending):
+ * queried with "TX;" on its own fast timer, because the full status poll
+ * runs only once per second.
+ */
+const TX_POLL_MS = 200;
+
 export class Ftdx10Service extends SerialRadioBase implements RadioService {
     private buffer = "";
+    private tx = false;
+    private txTimer: ReturnType<typeof setInterval> | null = null;
     private frequency = 0;
     private frequencyB = 0;
     private mode = "UNKNOWN";
@@ -77,6 +86,34 @@ export class Ftdx10Service extends SerialRadioBase implements RadioService {
 
     protected onData(data: Buffer): void {
         this.handleData(data.toString());
+    }
+
+    protected override onConnected(): void {
+        this.stopTxPoll();
+        this.txTimer = setInterval(() => this.send(FTDX10_CAT.ptt.get), TX_POLL_MS);
+    }
+
+    protected override onDisconnected(): void {
+        this.stopTxPoll();
+        this.tx = false;
+    }
+
+    override stop(): void {
+        this.stopTxPoll();
+        this.tx = false;
+        super.stop();
+    }
+
+    private stopTxPoll(): void {
+        if (this.txTimer) {
+            clearInterval(this.txTimer);
+            this.txTimer = null;
+        }
+    }
+
+    /* TX0 = receive, TX1 = keyed by CAT, TX2 = keyed by the radio (PTT, mic, foot switch) */
+    getTxState(): boolean {
+        return this.tx;
     }
 
 
@@ -155,6 +192,13 @@ export class Ftdx10Service extends SerialRadioBase implements RadioService {
                 message.startsWith("NL")
             ) {
                 console.log("FTDX10 FILTER:", message);
+            }
+
+            // transmit state: 5 times per second, not logged
+            const txMatch = message.match(/^TX([0-2]);$/);
+            if (txMatch) {
+                this.tx = txMatch[1] !== "0";
+                continue;
             }
 
             console.log("FTDX10 CAT RX:", message);

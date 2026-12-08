@@ -15,6 +15,13 @@ then reload the page with **Ctrl+F5**.
 
 ### New
 
+- **Audio mixer**: SHACK-SERVER reports which transceiver transmits to the
+  SHACK AUDIO MIXER (own Raspberry Pi), which mutes its receivers meanwhile –
+  for all configured transceivers, not only the active one. Settings →
+  Audio mixer: address (`audiomix.local`), Test, transceiver → mixer channel.
+  The transmit state of FTDX10, FTX-1, RGO ONE and QMX is now read about
+  five times per second (FTDX10 and QMX report it for the first time).
+
 - **Year in Review**: one year of your log on one page – QSOs, stations,
   DXCC, new DXCC, active days, confirmations, kilometres; world map with
   great-circle lines per band; QSOs per month, hour, band and mode; top

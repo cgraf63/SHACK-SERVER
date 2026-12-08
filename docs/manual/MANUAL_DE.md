@@ -34,6 +34,7 @@ SHACK-SERVER sammelt diese Daten, führt sie zusammen, bewertet sie und zeigt si
 - **Fernsteuerung** des Transceivers über das Internet, mit Audio und Mikrofon, für Yaesu FTDX10, Yaesu FTX-1, Icom IC-7300 / IC-7600 / IC-7610 und RGO ONE; Unterstützung des CTR2-MIDI-Bedienteils.
 - **Eingebautes SDR** (SDRplay RSP1B) mit Spektrum und Wasserfall.
 - **Antennenrotor** über Hamlib.
+- **Audio-Mixer**: schaltet die Empfänger des SHACK AUDIO MIXER stumm, solange ein Transceiver sendet.
 - **Handy-App** mit Portabel-Log für POTA, SOTA und WWFF.
 - **Eigener DX-Cluster** (Telnet, Port 8000) für andere Logprogramme.
 - **Backup** nach Dropbox und/oder auf ein NAS.
@@ -677,6 +678,20 @@ SHACK-SERVER dreht die Antenne über Hamlib. Unterstützt werden alle Steuerger�
 
 Danach erscheint im Dashboard der Kompass. Ein Klick auf den **AZ**-Wert eines Spots dreht die Antenne; die Spot-Details (VIEW) bieten Short Path und Long Path.
 
+# Audio-Mixer
+
+Der **SHACK AUDIO MIXER** ist ein eigener Raspberry Pi, der das Empfangs-Audio von bis zu vier Transceivern auf Lautsprecher und Kopfhörer mischt ([github.com/cgraf63/4Channel-SDR-Audiomixer](https://github.com/cgraf63/4Channel-SDR-Audiomixer)). SHACK-SERVER liest per CAT, welcher Transceiver gerade sendet – bei allen eingerichteten Transceivern, nicht nur beim aktiven – und meldet es dem Mixer. Der Mixer schaltet währenddessen die Empfänger stumm, sodass man das eigene Signal nicht über die anderen Empfänger im Shack hört.
+
+1. **Settings → Audio mixer** → **Report the transmit state to the audio mixer** ankreuzen.
+2. **Mixer address**: `audiomix.local` (Standard) oder die IP-Adresse des Mixers, **Port** 8080.
+3. **Test** zeigt, ob der Mixer erreichbar ist, und liest die Kanalnamen aus dem Mixer.
+4. Bei jedem Transceiver den Kanal des Mixers wählen, an dem sein Empfangs-Audio hängt.
+5. **Save**.
+
+Welche Kanäle stumm werden, stellt man im Mixer pro Kanal ein (**TX-MUTE**): *AUS*, *EIGEN* (nur wenn dieses Gerät sendet) oder *ALLE* (sobald irgendein Gerät sendet). Der Sendezustand wird etwa fünfmal pro Sekunde abgefragt, die ersten 0,2–0,4 s einer Sendung können noch hörbar sein. SHACK-SERVER wiederholt die Meldung alle 2 Sekunden; bleibt sie 10 Sekunden aus (SHACK-SERVER aus oder Netz weg), hebt der Mixer die Stummschaltung selbst auf.
+
+Funktioniert `audiomix.local` nicht, die IP-Adresse des Mixers eintragen und sie im Router fest zuweisen.
+
 # Telnet-Server / DX-Cluster auf Port 8000
 
 SHACK-SERVER ist auf Port **8000** selbst ein DX-Cluster und lässt sich so in andere Logprogramme einbinden – mit allen zusammengeführten Spots. Als Adresse die IP-Adresse oder den Namen des SHACK-SERVER angeben, Port 8000; beim Login das eigene Rufzeichen. Ein Passwort ist nicht nötig.
@@ -702,6 +717,7 @@ Die Settings öffnet man über **Settings** in der Seitenleiste. Links stehen f�
 | Station | Station | Rufzeichen, Name, Locator, Klub; Link zum Setup-Assistenten (auch für das QRZ.com-Login) | [Erste Schritte](#erste-schritte) |
 | Station | Transceivers | Transceiver einrichten, testen, aktivieren | [Station und Transceiver](#station-und-transceiver) |
 | Station | Rotator | Antennenrotor | [Antennenrotor](#antennenrotor) |
+| Station | Audio mixer | Empfänger des SHACK AUDIO MIXER beim Senden stummschalten | [Audio-Mixer](#audio-mixer) |
 | Spots & DX | DX Sources | DX-Cluster (DXSpider), DX Summit, HolyCluster ein- und ausschalten, eigene Cluster hinzufügen | [DX- und Live-Spots](#dx--und-live-spots) |
 | Spots & DX | Watch list notifications | Push-Nachrichten, Sperrzeit, Ruhezeiten | [Benachrichtigungen](#benachrichtigungen) |
 | Spots & DX | New – "needed" callsigns | Meldungen für neue Länder und Bänder, Heard near you | [Benachrichtigungen](#benachrichtigungen) |
@@ -781,3 +797,4 @@ Unter **Bandplan** in der Seitenleiste stehen die Bandpläne von 160 m bis 70 cm
 | Port 443 | Weboberfläche über HTTPS (mit Caddy, optional) |
 | Port 8000 | eigener DX-Cluster (Telnet) |
 | UDP 2237 | Empfang der QSOs aus WSJT-X / JTDX |
+| `http://audiomix.local:8080` | SHACK AUDIO MIXER (eigener Pi), Sendezustand an `/api/tx` |

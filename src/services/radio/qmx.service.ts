@@ -225,6 +225,11 @@ export class QmxService extends SerialRadioBase implements RadioService {
         this.write("IF;FB;");
     }
 
+    /* Transmit state from the IF answer (polled every 400 ms), for the audio mixer */
+    getTxState(): boolean {
+        return this.tx;
+    }
+
     protected onData(data: Buffer): void {
 
         this.lastAnswerAt = Date.now();

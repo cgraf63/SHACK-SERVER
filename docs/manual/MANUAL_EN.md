@@ -34,6 +34,7 @@ SHACK-SERVER collects this data, fuses it, rates it and shows it on one dashboar
 - **Remote control** of the transceiver over the internet, with audio and microphone, for the Yaesu FTDX10, Yaesu FTX-1, Icom IC-7300 / IC-7600 / IC-7610 and RGO ONE; support for the CTR2-MIDI controller.
 - **Built-in SDR** (SDRplay RSP1B) with spectrum and waterfall.
 - **Antenna rotator** via Hamlib.
+- **Audio mixer**: mutes the receivers of the SHACK AUDIO MIXER while a transceiver transmits.
 - **Phone app** with a portable log for POTA, SOTA and WWFF.
 - **Own DX cluster** (Telnet, port 8000) for other logging programs.
 - **Backup** to Dropbox and/or a NAS.
@@ -677,6 +678,20 @@ SHACK-SERVER turns the antenna via Hamlib. All controllers known to Hamlib are s
 
 The compass then appears on the dashboard. A click on the **AZ** value of a spot turns the antenna; the spot details (VIEW) offer short path and long path.
 
+# Audio mixer
+
+The **SHACK AUDIO MIXER** is a Raspberry Pi of its own that mixes the receive audio of up to four transceivers to speakers and headphones ([github.com/cgraf63/4Channel-SDR-Audiomixer](https://github.com/cgraf63/4Channel-SDR-Audiomixer)). SHACK-SERVER reads via CAT which transceiver is transmitting – for every configured transceiver, not only the active one – and reports it to the mixer. Meanwhile the mixer mutes its receivers, so you do not hear your own signal through the other receivers in the shack.
+
+1. **Settings → Audio mixer** → tick **Report the transmit state to the audio mixer**.
+2. **Mixer address**: `audiomix.local` (default) or the IP address of the mixer, **Port** 8080.
+3. **Test** shows whether the mixer is reachable and reads the channel names from the mixer.
+4. For every transceiver choose the mixer channel its receive audio is connected to.
+5. **Save**.
+
+Which channels go quiet is set per channel in the mixer (**TX-MUTE**): *AUS* (off), *EIGEN* (only when this transceiver transmits) or *ALLE* (whenever any transceiver transmits). The transmit state is polled about five times per second, the first 0.2–0.4 s of a transmission may still be audible. SHACK-SERVER repeats the report every 2 seconds; if it stops for 10 seconds (SHACK-SERVER off or network down), the mixer releases the mute by itself.
+
+If `audiomix.local` does not work, enter the IP address of the mixer and make it fixed in the router.
+
 # Telnet server / DX cluster on port 8000
 
 On port **8000** SHACK-SERVER is a DX cluster itself and can be used in other logging programs – with all fused spots. Use the IP address or name of SHACK-SERVER, port 8000, and log in with your callsign. No password is needed.
@@ -702,6 +717,7 @@ Open the settings with **Settings** in the sidebar. On the left there are five *
 | Station | Station | callsign, name, locator, club; link to the setup assistant (also for the QRZ.com login) | [Getting started](#getting-started) |
 | Station | Transceivers | set up, test and activate transceivers | [Station and transceivers](#station-and-transceivers) |
 | Station | Rotator | antenna rotator | [Antenna rotator](#antenna-rotator) |
+| Station | Audio mixer | mute the receivers of the SHACK AUDIO MIXER while transmitting | [Audio mixer](#audio-mixer) |
 | Spots & DX | DX Sources | switch DX clusters (DXSpider), DX Summit and HolyCluster on and off, add your own clusters | [DX and live spots](#dx-and-live-spots) |
 | Spots & DX | Watch list notifications | push notifications, lockout, quiet hours | [Notifications](#notifications) |
 | Spots & DX | New – "needed" callsigns | alerts for new countries and bands, heard near you | [Notifications](#notifications) |
@@ -781,3 +797,4 @@ The **Diagnostics** page shows the state of SHACK-SERVER: connections to the DX 
 | Port 443 | web interface via HTTPS (with Caddy, optional) |
 | Port 8000 | own DX cluster (Telnet) |
 | UDP 2237 | QSOs from WSJT-X / JTDX |
+| `http://audiomix.local:8080` | SHACK AUDIO MIXER (own Pi), transmit state to `/api/tx` |

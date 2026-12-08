@@ -72,6 +72,7 @@ export interface ShackSettings {
         multicastGroup: string;
     };
     rotator: RotatorSettings;
+    audioMixer: AudioMixerSettings;
     backup: BackupSettings;
     notifications: NotificationSettings;
     /* tuning a spot with "UP 2" / "QSX ..." sets split (default on) */
@@ -213,6 +214,20 @@ export interface RotatorSettings {
     port: number;
 }
 
+/*
+ * SHACK AUDIO MIXER (receive audio of up to 4 transceivers, own Raspberry Pi).
+ * SHACK-SERVER reports which transceiver is transmitting, the mixer mutes
+ * its receive channels meanwhile (GET /api/tx?all=0,1,0,0 on the mixer).
+ */
+export interface AudioMixerSettings {
+    enabled: boolean;
+    /* host name (audiomix.local) or IP address of the mixer */
+    host: string;
+    port: number;
+    /* transceiver id (data/radios.json) -> mixer channel 1..4 */
+    channels: Record<string, number>;
+}
+
 export interface UploadSettings {
     /*
      * One account per callsign (QRZ logbook, later Club Log, LoTW).
@@ -313,6 +328,12 @@ export const shackSettings: ShackSettings = {
         baudRate: 0,
         host: "127.0.0.1",
         port: 4533
+    },
+    audioMixer: {
+        enabled: false,
+        host: "audiomix.local",
+        port: 8080,
+        channels: {}
     },
     backup: {
         enabled: false,
