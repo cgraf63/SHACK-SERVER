@@ -291,6 +291,39 @@ export class Ftx1Service extends SerialRadioBase implements RadioService {
 
 
     /* ------------------------------------------------------------
+       Transmit state for the audio mixer (mute the receivers while
+       sending): "TX;" on its own fast timer, the full poll is slower.
+       ------------------------------------------------------------ */
+
+    private txTimer: ReturnType<typeof setInterval> | null = null;
+
+    protected override onConnected(): void {
+        this.stopTxPoll();
+        this.txTimer = setInterval(() => {
+            if (!this.busy) this.write("TX;");
+        }, 200);
+    }
+
+    protected override onDisconnected(): void {
+        this.stopTxPoll();
+        this.tx = 0;
+    }
+
+    override stop(): void {
+        this.stopTxPoll();
+        this.tx = 0;
+        super.stop();
+    }
+
+    private stopTxPoll(): void {
+        if (this.txTimer) {
+            clearInterval(this.txTimer);
+            this.txTimer = null;
+        }
+    }
+
+
+    /* ------------------------------------------------------------
        Polling
        ------------------------------------------------------------ */
 

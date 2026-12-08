@@ -87,6 +87,52 @@ export class RgoOneService extends SerialRadioBase implements RadioService {
     }
 
 
+    /*
+     * Transmit state for the audio mixer (mute the receivers while
+     * sending): "IF;" every 250 ms on its own timer, because the full
+     * poll runs only every 2 s. Unchanged IF answers are neither
+     * logged nor parsed again.
+     */
+    private txTimer: ReturnType<typeof setInterval> | null = null;
+    private lastIfMessage = "";
+
+    protected override onConnected(): void {
+
+        this.stopTxPoll();
+
+        this.txTimer =
+            setInterval(
+                () => this.write("IF;"),
+                250
+            );
+
+    }
+
+    protected override onDisconnected(): void {
+
+        this.stopTxPoll();
+        this.txState = false;
+
+    }
+
+    override stop(): void {
+
+        this.stopTxPoll();
+        this.txState = false;
+        super.stop();
+
+    }
+
+    private stopTxPoll(): void {
+
+        if (this.txTimer) {
+            clearInterval(this.txTimer);
+            this.txTimer = null;
+        }
+
+    }
+
+
 
 
 
@@ -98,6 +144,10 @@ export class RgoOneService extends SerialRadioBase implements RadioService {
             return;
 
         }
+
+
+        // parse the next IF answer in full again (split may depend on FR/FT)
+        this.lastIfMessage = "";
 
 
         /*
@@ -237,6 +287,18 @@ export class RgoOneService extends SerialRadioBase implements RadioService {
 
             this.lastRx =
                 message;
+
+
+            // fast IF poll: skip unchanged answers (the full poll resets this)
+            if (message.startsWith("IF")) {
+
+                if (message === this.lastIfMessage) {
+                    continue;
+                }
+
+                this.lastIfMessage = message;
+
+            }
 
 
             console.log(

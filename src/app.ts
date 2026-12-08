@@ -17,6 +17,7 @@ import uploadsRouter from "./routes/uploads.js";
 import lotwRouter from "./routes/lotw.js";
 import wsjtxRouter from "./routes/wsjtx.js";
 import rotatorRouter from "./routes/rotator.js";
+import audioMixerRouter from "./routes/audio-mixer.js";
 import ftx1Router from "./routes/ftx1.js";
 import ic7300Router from "./routes/ic7300.js";
 import qmxRouter from "./routes/qmx.js";
@@ -257,6 +258,12 @@ app.use(
 app.use(
     "/api/rotator",
     rotatorRouter
+);
+
+// SHACK AUDIO MIXER: mute the receivers while transmitting
+app.use(
+    "/api/audio-mixer",
+    audioMixerRouter
 );
 
 // DXpeditions (NG3K ADXO)

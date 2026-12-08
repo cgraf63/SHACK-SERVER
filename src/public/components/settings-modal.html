@@ -851,6 +851,82 @@
 
 
     <!-- =========================
+         AUDIO MIXER (SHACK AUDIO MIXER)
+         ========================= -->
+
+    <section class="settings-section" data-demo-hide>
+
+        <h2>Audio mixer</h2>
+
+        <p class="radio-settings-intro">
+            The SHACK AUDIO MIXER (own Raspberry Pi) mixes the receive audio of up to four
+            transceivers. SHACK-SERVER reads the transmit state of every transceiver via CAT -
+            also of the ones not selected as active - and the mixer mutes its receivers while
+            you transmit. Which channels go quiet is set per channel in the mixer (TX-MUTE: off,
+            own transceiver, any transceiver).
+        </p>
+
+        <label class="source-switch">
+            <input id="audiomixer-enabled" type="checkbox">
+            <span>Report the transmit state to the audio mixer</span>
+        </label>
+
+        <div class="audiomixer-form">
+
+            <label for="audiomixer-host">Mixer address</label>
+            <input id="audiomixer-host" type="text" placeholder="audiomix.local" autocapitalize="off" spellcheck="false">
+
+            <label for="audiomixer-port">Port</label>
+            <input id="audiomixer-port" type="number" min="1" max="65535" placeholder="8080">
+
+            <span></span>
+            <div>
+                <button id="audiomixer-test" type="button" class="settings-secondary-button">Test</button>
+            </div>
+
+            <label>Transceiver → channel</label>
+            <div id="audiomixer-channels" class="audiomixer-channels"></div>
+
+        </div>
+
+        <div id="audiomixer-status" class="upload-service-info"></div>
+
+        <style>
+            .audiomixer-form {
+                display: grid;
+                grid-template-columns: 160px minmax(0, 420px);
+                gap: 8px 14px;
+                align-items: center;
+                margin: 10px 0 0 28px;
+            }
+            .audiomixer-form > label { font-size: 13px; color: #9fb1bd; }
+            .audiomixer-form input[type="text"],
+            .audiomixer-form input[type="number"],
+            .audiomixer-channels select {
+                width: 100%;
+                box-sizing: border-box;
+                padding: 7px 10px;
+                border: 1px solid var(--border-color, #303640);
+                border-radius: 5px;
+                background: rgba(255, 255, 255, 0.04);
+                color: inherit;
+                font: inherit;
+                font-size: 13px;
+            }
+            .audiomixer-channels select option { background: #15191f; color: #e6edf3; }
+            .audiomixer-channels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 6px 10px; align-items: center; font-size: 13px; }
+            .audiomixer-channels .tx { color: #ff6b6b; font-weight: 700; margin-left: 6px; }
+            .audiomixer-channels .none { grid-column: 1 / -1; color: #9fb1bd; }
+            #audiomixer-status { margin-left: 28px; }
+            @media (max-width: 700px) {
+                .audiomixer-form { grid-template-columns: 1fr; margin-left: 0; }
+            }
+        </style>
+
+    </section>
+
+
+    <!-- =========================
          WATCH LIST NOTIFICATIONS
          ========================= -->
 

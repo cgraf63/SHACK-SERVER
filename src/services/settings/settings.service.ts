@@ -52,6 +52,30 @@ export function normalizeRotator(raw: any): ShackSettings["rotator"] {
 
 }
 
+export function normalizeAudioMixer(raw: any): ShackSettings["audioMixer"] {
+
+    const port = Number(raw?.port);
+    const host = String(raw?.host ?? "").trim();
+    const channels: Record<string, number> = {};
+
+    if (raw?.channels && typeof raw.channels === "object") {
+        for (const [id, value] of Object.entries(raw.channels)) {
+            const channel = Number(value);
+            if (/^[\w.-]{1,64}$/.test(id) && Number.isInteger(channel) && channel >= 1 && channel <= 4) {
+                channels[id] = channel;
+            }
+        }
+    }
+
+    return {
+        enabled: raw?.enabled === true,
+        host: /^[A-Za-z0-9.\-:\[\]]{1,253}$/.test(host) ? host : "audiomix.local",
+        port: Number.isInteger(port) && port > 0 && port < 65536 ? port : 8080,
+        channels
+    };
+
+}
+
 function defaultModules(): ShackSettings["modules"] {
 
     return {
@@ -117,6 +141,8 @@ export class SettingsService {
             rotator: {
                 ...this.settings.rotator
             },
+            audioMixer:
+                normalizeAudioMixer(this.settings.audioMixer),
             backup:
                 normalizeBackup(this.settings.backup, this.settings.backup),
             notifications:
@@ -169,6 +195,13 @@ export class SettingsService {
                     ...this.settings.rotator,
                     ...((settings as any).rotator ?? {})
                 }),
+            audioMixer:
+                (settings as any).audioMixer
+                    ? normalizeAudioMixer({
+                        ...this.settings.audioMixer,
+                        ...(settings as any).audioMixer
+                    })
+                    : this.settings.audioMixer,
             backup:
                 (settings as any).backup
                     ? normalizeBackup((settings as any).backup, this.settings.backup)
@@ -324,6 +357,8 @@ export class SettingsService {
                             ...shackSettings.rotator,
                             ...(parsed.rotator ?? {})
                         }),
+                    audioMixer:
+                        normalizeAudioMixer(parsed.audioMixer ?? shackSettings.audioMixer),
                     backup:
                         normalizeBackup(parsed.backup ?? shackSettings.backup),
                     notifications:
@@ -373,6 +408,8 @@ export class SettingsService {
             rotator: {
                 ...shackSettings.rotator
             },
+            audioMixer:
+                normalizeAudioMixer(shackSettings.audioMixer),
             backup:
                 normalizeBackup(shackSettings.backup),
             notifications:

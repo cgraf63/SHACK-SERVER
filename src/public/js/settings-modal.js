@@ -26,6 +26,7 @@ const SETTINGS_SECTIONS = {
     wsjtx: "WSJT-X",
     split: "Split",
     rotator: "Rotator",
+    audioMixer: "Audio mixer",
     watch: "Watch list notifications",
     needed: "New",
     backup: "Backup",
@@ -39,7 +40,7 @@ const SETTINGS_SECTIONS = {
     assigned to a tab by their heading. Save saves all tabs.
 */
 const SETTINGS_TABS = [
-    { id: "station", label: "Station", sections: ["Station", "Transceivers", "Rotator"] },
+    { id: "station", label: "Station", sections: ["Station", "Transceivers", "Rotator", "Audio mixer"] },
     { id: "spots", label: "Spots & DX", sections: ["DX Sources", "Best Opportunity", "New", "Watch list notifications"] },
     { id: "operating", label: "Operating", sections: ["Split", "WSJT-X"] },
     { id: "log", label: "Log", sections: ["Log Uploads"] },
@@ -305,6 +306,10 @@ async function loadSettings() {
 
         applyRotatorSettings(
             settingsData.rotator
+        );
+
+        applyAudioMixerSettings(
+            settingsData.audioMixer
         );
 
         const autoSplitBox = document.getElementById("auto-split");
@@ -799,6 +804,9 @@ async function saveSettings() {
         rotator:
             collectRotatorSettings(),
 
+        audioMixer:
+            collectAudioMixerSettings(),
+
         autoSplit:
             document.getElementById("auto-split")?.checked !== false,
         cwSideband:
@@ -909,6 +917,7 @@ async function saveSettings() {
 
         setTimeout(loadWsjtxStatus, 800);
         setTimeout(loadRotatorStatus, 2500);
+        setTimeout(loadAudioMixerStatus, 1500);
 
         afterBackupSaved();
 
@@ -1082,6 +1091,8 @@ function initializeSettingsModal() {
     initUploadSettings();
 
     initRotatorSettings();
+
+    initAudioMixerSettings();
 
     initBackupSettings();
 
@@ -2888,3 +2899,240 @@ document.addEventListener("wheel", event => {
         input.blur();
     }
 }, { passive: true });
+
+
+/*
+    Audio mixer (SHACK AUDIO MIXER): transmit state -> mute the receivers
+*/
+
+// var, not let: initAudioMixerSettings() already runs while this file is
+// still being evaluated (settings init above), before these lines
+var audioMixerWanted = null;
+var audioMixerRadios = [];
+var audioMixerNames = null;
+var audioMixerStatusTimer = null;
+
+function showAudioMixerStatus(kind, text) {
+
+    const info = document.getElementById("audiomixer-status");
+
+    if (info) {
+        info.innerHTML = kind
+            ? `<span class="${kind}">${kind === "ok" ? "✔" : "✖"} ${escapeHtml(text)}</span>`
+            : escapeHtml(text);
+    }
+
+}
+
+function renderAudioMixerChannels(txByChannel) {
+
+    const box = document.getElementById("audiomixer-channels");
+    if (!box) return;
+
+    if (!audioMixerRadios.length) {
+        box.innerHTML = '<span class="none">No transceivers configured (Settings → Transceivers).</span>';
+        box.dataset.key = "";
+        return;
+    }
+
+    // rebuild only when transceivers or channel names change - an open
+    // dropdown must not close with the live TX update every second
+    const key = JSON.stringify([audioMixerRadios.map(radio => [radio.id, radio.name]), audioMixerNames]);
+
+    if (box.dataset.key !== key) {
+
+        const current = collectAudioMixerChannels();
+        const channels = audioMixerWanted?.channels || {};
+        const hadSelects = box.querySelector("select") !== null;
+
+        box.innerHTML = "";
+        box.dataset.key = key;
+
+        for (const radio of audioMixerRadios) {
+
+            const label = document.createElement("span");
+            label.textContent = radio.name || radio.id;
+
+            const tx = document.createElement("span");
+            tx.className = "tx";
+            tx.textContent = "TX";
+            tx.hidden = true;
+            label.appendChild(tx);
+
+            const select = document.createElement("select");
+            select.dataset.radio = radio.id;
+            select.add(new Option("not connected", "0"));
+
+            for (let channel = 1; channel <= 4; channel++) {
+                const name = audioMixerNames?.[channel - 1];
+                select.add(new Option(name ? `Channel ${channel} - ${name}` : `Channel ${channel}`, String(channel)));
+            }
+
+            select.value = String((hadSelects ? current[radio.id] : channels[radio.id]) ?? 0);
+
+            box.append(label, select);
+
+        }
+
+    }
+
+    box.querySelectorAll("select").forEach(select => {
+        const channel = Number(select.value);
+        const tx = select.previousElementSibling?.querySelector(".tx");
+        if (tx) tx.hidden = !(channel && txByChannel?.[channel - 1]);
+    });
+
+}
+
+function collectAudioMixerChannels() {
+
+    const channels = {};
+
+    document
+        .querySelectorAll("#audiomixer-channels select")
+        .forEach(select => {
+            const channel = Number(select.value);
+            if (channel >= 1 && channel <= 4) channels[select.dataset.radio] = channel;
+        });
+
+    return channels;
+
+}
+
+async function loadAudioMixerRadios() {
+
+    try {
+        const response = await fetch("/api/radios", { cache: "no-store" });
+        const data = await response.json();
+        audioMixerRadios = Array.isArray(data?.radios) ? data.radios.filter(radio => radio.enabled !== false) : [];
+    }
+    catch (error) {
+        audioMixerRadios = [];
+    }
+
+    renderAudioMixerChannels();
+
+}
+
+async function loadAudioMixerStatus() {
+
+    try {
+
+        const response = await fetch("/api/audio-mixer/status", { cache: "no-store" });
+        if (!response.ok) return;
+
+        const status = await response.json();
+
+        if (!status.enabled) {
+            showAudioMixerStatus("", "Off");
+        }
+        else if (status.connected) {
+            const sending = (status.tx || []).map((on, i) => on ? i + 1 : 0).filter(Boolean);
+            showAudioMixerStatus("ok", `Connected to ${status.host}:${status.port}` +
+                (sending.length ? ` - transmitting: channel ${sending.join(", ")}` : ""));
+        }
+        else {
+            showAudioMixerStatus("err", status.error ? `Mixer not reachable: ${status.error}` : "Connecting ...");
+        }
+
+        renderAudioMixerChannels(status.tx);
+
+    }
+    catch (error) {
+        // ignore
+    }
+
+}
+
+async function testAudioMixerConnection() {
+
+    const settings = collectAudioMixerSettings();
+    showAudioMixerStatus("", "Testing ...");
+
+    try {
+
+        const response = await fetch("/api/audio-mixer/test", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(settings)
+        });
+        const result = await response.json();
+
+        if (result.ok && Array.isArray(result.channels)) {
+            audioMixerNames = result.channels;
+            renderAudioMixerChannels();
+        }
+
+        showAudioMixerStatus(result.ok ? "ok" : "err", result.message || "No answer");
+
+    }
+    catch (error) {
+        showAudioMixerStatus("err", "Test failed");
+    }
+
+}
+
+function applyAudioMixerSettings(audioMixer) {
+
+    audioMixerWanted = audioMixer || {};
+
+    const enabled = document.getElementById("audiomixer-enabled");
+    const host = document.getElementById("audiomixer-host");
+    const port = document.getElementById("audiomixer-port");
+
+    if (enabled) enabled.checked = audioMixerWanted.enabled === true;
+    if (host) host.value = audioMixerWanted.host || "audiomix.local";
+    if (port) port.value = audioMixerWanted.port || 8080;
+
+    // fresh selects from the saved mapping
+    const box = document.getElementById("audiomixer-channels");
+    if (box) {
+        box.innerHTML = "";
+        box.dataset.key = "";
+    }
+
+    void loadAudioMixerRadios();
+    void loadAudioMixerStatus();
+
+    // channel names from the mixer, if it is switched on
+    if (audioMixerWanted.enabled) void testAudioMixerConnection().then(loadAudioMixerStatus);
+
+}
+
+function collectAudioMixerSettings() {
+
+    return {
+
+        enabled:
+            document.getElementById("audiomixer-enabled")?.checked ?? false,
+
+        host:
+            document.getElementById("audiomixer-host")?.value.trim() || "audiomix.local",
+
+        port:
+            Number(document.getElementById("audiomixer-port")?.value) || 8080,
+
+        channels:
+            collectAudioMixerChannels()
+
+    };
+
+}
+
+function initAudioMixerSettings() {
+
+    document
+        .getElementById("audiomixer-test")
+        ?.addEventListener("click", () => void testAudioMixerConnection());
+
+    // live TX indication while the settings are open
+    if (!audioMixerStatusTimer) {
+        audioMixerStatusTimer = setInterval(() => {
+            if (document.getElementById("settings-modal")?.offsetParent !== null &&
+                document.getElementById("audiomixer-enabled")?.checked) {
+                void loadAudioMixerStatus();
+            }
+        }, 1000);
+    }
+
+}
