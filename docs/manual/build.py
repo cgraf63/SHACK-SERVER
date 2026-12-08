@@ -4,6 +4,8 @@ Builds the SHACK-SERVER manual as PDF (and Word) from the Markdown files.
 
     python3 docs/manual/build.py            -> docs/manual/out/*.pdf, *.docx
     python3 docs/manual/build.py --lang de  -> only German
+    (also the short manuals AUDIO-MIXER_*.md and VOICE-PROC_*.md, PDF only,
+     --lang mixer-de etc.)
     (also the one-page quick start, quickstart.py)
 
 Needs: pandoc, Python packages playwright + pypdf, Chromium for
@@ -55,6 +57,16 @@ LANGS = {
     },
 }
 
+# short manuals of the SHACK-SERVER family (PDF only, same layout)
+SHORT_MANUALS = {
+    "mixer-de": ("de", "AUDIO-MIXER_DE.md", "AUDIO-MIXER_Kurzhandbuch_DE.pdf"),
+    "mixer-en": ("en", "AUDIO-MIXER_EN.md", "AUDIO-MIXER_ShortManual_EN.pdf"),
+    "voiceproc-de": ("de", "VOICE-PROC_DE.md", "VOICE-PROC_Kurzhandbuch_DE.pdf"),
+    "voiceproc-en": ("en", "VOICE-PROC_EN.md", "VOICE-PROC_ShortManual_EN.pdf"),
+}
+for _key, (_lang, _source, _pdf) in SHORT_MANUALS.items():
+    LANGS[_key] = {**LANGS[_lang], "lang": _lang, "source": _source, "pdf": _pdf, "docx": None}
+
 
 def run(args, **kwargs):
     return subprocess.run(args, check=True, text=True, capture_output=True, **kwargs).stdout
@@ -78,7 +90,7 @@ def doc_date(source, lang):
         day = datetime.date.fromisoformat(stamp) if stamp else datetime.date.today()
     except (subprocess.CalledProcessError, ValueError, FileNotFoundError):
         day = datetime.date.today()
-    if lang == "de":
+    if LANGS[lang].get("lang", lang) == "de":
         return f"{day.day}. {LANGS[lang]['months'][day.month - 1]} {day.year}"
     return f"{day.day} {LANGS[lang]['months'][day.month - 1]} {day.year}"
 
@@ -273,7 +285,7 @@ def main():
             for lang in langs:
                 print(f"{lang}:")
                 build_pdf(lang, browser)
-                if not args.no_docx:
+                if not args.no_docx and LANGS[lang]["docx"]:
                     build_docx(lang)
 
             # one-page quick start (installation from the image)

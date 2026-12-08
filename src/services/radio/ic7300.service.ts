@@ -244,6 +244,11 @@ export class Ic7300Service extends SerialRadioBase implements RadioService {
         return this.write(Buffer.from([0xFE, 0xFE, this.civ, CONTROLLER, ...cmd, ...data, 0xFD]));
     }
 
+    /* transmit state (1C 00) - audio mixer bridge, voice keyer */
+    getTxState(): boolean {
+        return this.tx;
+    }
+
     /* PTT via CI-V (voice keyer, remote microphone) */
     setPtt(enabled: boolean): void {
         if (!this.isConnected()) return;

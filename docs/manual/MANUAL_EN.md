@@ -680,17 +680,49 @@ The compass then appears on the dashboard. A click on the **AZ** value of a spot
 
 # Audio mixer
 
-The **SHACK AUDIO MIXER** is a Raspberry Pi of its own that mixes the receive audio of up to four transceivers to speakers and headphones ([github.com/cgraf63/4Channel-SDR-Audiomixer](https://github.com/cgraf63/4Channel-SDR-Audiomixer)). SHACK-SERVER reads via CAT which transceiver is transmitting – for every configured transceiver, not only the active one – and reports it to the mixer. Meanwhile the mixer mutes its receivers, so you do not hear your own signal through the other receivers in the shack.
+The **SHACK AUDIO MIXER** is a Raspberry Pi of its own that mixes the receive audio of up to four transceivers to speakers and headphones. It has its own short manual (see below). SHACK-SERVER reads via CAT which transceiver is transmitting – for every configured transceiver, not only the active one – and reports it to the mixer. Meanwhile the mixer mutes its receivers, so you do not hear your own signal loudly through the other receivers in the shack (**TX mute**).
 
-1. **Settings → Audio mixer** → tick **Report the transmit state to the audio mixer**.
-2. **Mixer address**: `audiomix.local` (default) or the IP address of the mixer, **Port** 8080.
-3. **Test** shows whether the mixer is reachable and reads the channel names from the mixer.
-4. For every transceiver choose the mixer channel its receive audio is connected to.
-5. **Save**.
+## Setting up
 
-Which channels go quiet is set per channel in the mixer (**TX-MUTE**): *AUS* (off), *EIGEN* (only when this transceiver transmits) or *ALLE* (whenever any transceiver transmits). The transmit state is polled about five times per second, the first 0.2–0.4 s of a transmission may still be audible. SHACK-SERVER repeats the report every 2 seconds; if it stops for 10 seconds (SHACK-SERVER off or network down), the mixer releases the mute by itself.
+The setting is in **Settings → tab Station → Audio mixer**.
 
-If `audiomix.local` does not work, enter the IP address of the mixer and make it fixed in the router.
+1. Tick **Report the transmit state to the audio mixer**.
+2. **Mixer address**: `audiomix.local` (default) or the mixer's IP address, e.g. `192.168.1.60`. **Port**: 8080 (the mixer's default).
+3. Press **Test**. If the mixer answers, *Connected – channels: …* appears with the channel names from the mixer.
+4. Under **Transceiver → channel** choose for every transceiver the mixer channel its receive audio is connected to (1–4, or none). The list shows the names from the mixer. While a transceiver transmits, a red **TX** appears next to its name – that way you can check the assignment.
+5. **Save Settings**.
+
+If `audiomix.local` does not work (some routers or Windows PCs do not resolve `.local` names), enter the IP address and give the mixer a fixed address in the router.
+
+The transmit state is reported by the FTDX10, FTX-1, RGO ONE, QMX / QMX+, IC-7300, IC-7600, IC-7610 and transceivers via Hamlib.
+
+## Which channels go quiet
+
+This is set **in the mixer**, per channel in the **EINGÄNGE** (inputs) box under **TX-MUTE**:
+
+| TX-MUTE | The channel goes quiet … |
+|---|---|
+| **AUS** (off) | never |
+| **EIGEN** (own) | when the transceiver of this channel transmits |
+| **ALLE** (all, default) | as soon as any transceiver transmits |
+
+**ALLE** is usually right: the transmitting radio mostly mutes its own receiver anyway, but the other receivers in the shack hear your strong signal loudly.
+
+## Timing
+
+- SHACK-SERVER looks at the transmit state ten times per second. How fast a transceiver delivers it depends on its driver; the first 0.2–0.4 s of a transmission may still be audible.
+- Every change goes to the mixer at once, otherwise SHACK-SERVER repeats the state every 2 seconds.
+
+## When the mixer cannot be reached
+
+- **Settings → Audio mixer** shows the reason, e.g. *host name not found*, *connection refused (mixer not running?)* or *no answer (timeout)*. The server log reports it once as `AUDIO MIXER: …`.
+- SHACK-SERVER carries on normally: CAT, spots and all other functions are not affected. It tries again every 5 seconds; when the mixer is back, the log says *AUDIO MIXER: connected*.
+- **No receiver stays muted:** a reported transmission is valid in the mixer for 10 seconds only. Without a new report (SHACK-SERVER off, network down) the mixer releases the mute by itself.
+- When you switch the function off or enter another mixer, SHACK-SERVER first tells the previous mixer "nobody transmits".
+
+## Short manual SHACK AUDIO MIXER
+
+Setup, connecting the radios and operating the mixer are described in its own short manual `AUDIO-MIXER_ShortManual_EN.pdf` at <https://github.com/cgraf63/SHACK-SERVER/releases/tag/manual>. The short manual `VOICE-PROC_ShortManual_EN.pdf` for the microphone voice processor is there as well.
 
 # Telnet server / DX cluster on port 8000
 
