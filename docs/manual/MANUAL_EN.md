@@ -535,6 +535,23 @@ On the remote pages the RSP1B serves as a separate SDR for the transceiver's spe
 
 **CONNECT / DISCONNECT:** the RSP1B only runs while it is needed – while running it takes a whole CPU core of the Raspberry Pi. **DISCONNECT** stops it on the server (status at the top right **STOPPED**), **CONNECT** starts it again (**CONNECTED**). It also stops by itself: 60 seconds after the last page was closed, and when the SDR page or a remote page has been in the background for 60 seconds. A running **FULL SCAN** is not interrupted. It starts again by itself the next time the page is opened.
 
+**Listening (LISTEN):** the page plays the receive audio of the SDR in the browser – on the PC, tablet or phone, also over the internet.
+
+| Button | Mode | Filter |
+|---|---|---|
+| **LSB / USB** | SSB | 1.8 / 2.4 / 2.8 kHz |
+| **CW** | CW, 600 Hz tone; the signal is also read as **text** (with WPM) | 250 / 500 Hz / 1 kHz |
+| **FM** | narrow FM for 2 m and 70 cm, with **squelch** ON/OFF | 12.5 / 25 kHz |
+| **OFF** | no audio | |
+
+- While listening, a **click in the waterfall** picks the receive frequency; the SDR stays put. The yellow bar shows the pass band. In CW the click jumps to the strongest signal nearby.
+- **Mouse wheel** or **← →** fine-tune (CW 10 Hz, SSB 50 Hz, FM 6.25 kHz; with Shift ×10). **Shift+click** moves the SDR.
+- **Frequency entry** in the tuning bar: `14.025` or `438.65` (MHz), `145500` (kHz), also `7074k` / `438.65M`, then Enter or **GO**. While listening it is the receive frequency (the SDR follows when it lies outside), otherwise the SDR centre.
+- The bar below the waterfall shows frequency, mode and, in CW, the decoded text.
+- There is one receiver for all pages: when a second page listens elsewhere, both follow that frequency.
+- While the SDR page listens, the DX Hunter waits.
+- Audio needs the SDR program built on the Pi by *Software update* (SDRplay API installed). The page says when an older program is running; then run *Software update* once.
+
 The SDR page is switched on under *Settings → Optional Modules*.
 
 # RBN & Memory

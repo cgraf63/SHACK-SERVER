@@ -30,6 +30,8 @@ static int apiOpened = 0;
  * Laufende Konfiguration, per stdin-Kommando aenderbar.
  */
 static pthread_mutex_t cfgMutex = PTHREAD_MUTEX_INITIALIZER;
+/* demodulator settings only (never held around an SDRplay API call) */
+static pthread_mutex_t demodMutex = PTHREAD_MUTEX_INITIALIZER;
 
 static volatile int sweepActive = 0;
 static volatile int sweepThreadRunning = 0;
@@ -44,7 +46,9 @@ static int currentGRdB = GAIN_REDUCTION;
 static int currentLNA = 0;
 
 /*
- * Audio demodulator (DX Hunter): stdin "demod <offsetHz> <usb|lsb|off>",
+ * Audio demodulator (DX Hunter, listening on the SDR page):
+ * stdin "demod <offsetHz> <usb|lsb|cw|off> [<loHz> <hiHz>]" (pass band),
+ *       "demod <offsetHz> fm <squelch 0|1> <channel bandwidth Hz>",
  * audio on file descriptor 3 (when the server opened it), frames of
  *   uint16 samples, uint32 sample rate (Hz), int16 samples[]
  * Non-blocking: when nobody reads, audio is dropped, the FFT goes on.
@@ -62,6 +66,7 @@ static Demod demod;
 static volatile int demodPending = 0;
 static double demodOffset = 0;
 static int demodMode = 0;
+static double demodLo = 300, demodHi = 2700;
 static int audioFd = -1;
 
 static void audio_write(void)
@@ -506,11 +511,20 @@ static void *stdin_thread(void *arg)
 
             double offset = 0;
             char mode[16] = "";
+            double lo = 300, hi = 2700;
 
-            if (sscanf(line + 6, "%lf %15s", &offset, mode) == 2) {
+            if (sscanf(line + 6, "%lf %15s %lf %lf", &offset, mode, &lo, &hi) >= 2) {
+                int m = strcmp(mode, "usb") == 0 ? 1 : strcmp(mode, "lsb") == 0 ? 2
+                      : strcmp(mode, "cw") == 0 ? 3 : strcmp(mode, "fm") == 0 ? 4 : 0;
+                pthread_mutex_lock(&demodMutex);
+                /* only another frequency: retune the NCO (no click) */
+                int tuneOnly = m && m == demodMode && lo == demodLo && hi == demodHi && !demodPending;
                 demodOffset = offset;
-                demodMode = strcmp(mode, "usb") == 0 ? 1 : strcmp(mode, "lsb") == 0 ? 2 : 0;
-                demodPending = 1;
+                demodMode = m;
+                demodLo = lo;
+                demodHi = hi;
+                demodPending = tuneOnly ? 2 : 1;
+                pthread_mutex_unlock(&demodMutex);
             }
 
         } else if (strncmp(line, "stop", 4) == 0) {
@@ -541,8 +555,11 @@ static void stream_callback(
 
     /* demodulator: new settings from the stdin thread */
     if (demodPending) {
-        demod_set(&demod, currentFs, demodOffset, demodMode);
+        pthread_mutex_lock(&demodMutex);
+        if (demodPending == 2 && demod.mode && demod.fs == currentFs) demod_tune(&demod, demodOffset);
+        else demod_set(&demod, currentFs, demodOffset, demodMode, demodLo, demodHi);
         demodPending = 0;
+        pthread_mutex_unlock(&demodMutex);
     }
     if (demod.mode && !sweepActive) {
         demod_process(&demod, xi, xq, numSamples);
@@ -607,7 +624,7 @@ int main(void)
     if (fcntl(3, F_GETFD) != -1) {
         audioFd = 3;
         fcntl(audioFd, F_SETFL, fcntl(audioFd, F_GETFL) | O_NONBLOCK);
-        fprintf(stderr, "SDR: audio demodulator v1 on fd 3\n");
+        fprintf(stderr, "SDR: audio demodulator v3 (usb lsb cw fm, pass band, squelch) on fd 3\n");
     }
 
     /*

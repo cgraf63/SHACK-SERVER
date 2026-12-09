@@ -4,6 +4,7 @@ import { execFileSync, spawn, type ChildProcessByStdio } from "node:child_proces
 import type { Readable, Writable } from "node:stream";
 import { sdrAvailable } from "../system/capabilities.js";
 import { SDR_BINARY } from "./sdr-binary.js";
+import { CwDecoder } from "../cw/cw-decoder.js";
 
 const clients = new Set<WebSocket>();
 
@@ -38,6 +39,7 @@ type SdrAudioListener = (pcm: Buffer, sampleRate: number) => void;
 const audioListeners = new Set<SdrAudioListener>();
 let audioBuffer: Buffer = Buffer.alloc(0);
 let audioCapable = false;
+let demodVersion = 0;           // 1: usb / lsb, 2: + cw and pass band
 let hunterWants = false;
 let userStoppedAt = 0;
 
@@ -100,7 +102,7 @@ export function sdrForHunter(want: boolean): void {
         return;
     }
     hunterWants = want;
-    if (!want) sdrCommand("demod 0 off");
+    if (!want && !listen) sdrCommand("demod 0 off");
     updateSdr(want ? "connect" : "request");
 }
 
@@ -146,6 +148,178 @@ function noteCommand(line: string): void {
     if (freq) centerHz = Number(freq[1]);
     const fs = /^fs\s+([\d.]+)/.exec(line);
     if (fs) fsHz = Number(fs[1]);
+}
+
+
+/* ------------------------------------------------------------------
+ * Listening on the SDR page: shack-sdr demodulates one frequency
+ * (USB, LSB, CW, FM with squelch for 2 m / 70 cm), the audio goes to the pages that listen (binary
+ * frames: uint16 0 = audio, uint32 sample rate, int16 samples[],
+ * ~50 ms each); in CW the own CW decoder reads along and sends the
+ * text. One receiver for all pages (like the SDR centre): the last
+ * page that tunes decides, every page shows it.
+ * ------------------------------------------------------------------ */
+
+type ListenMode = "usb" | "lsb" | "cw" | "fm";
+
+interface ListenState {
+    hz: number;
+    mode: ListenMode;
+    bw: number;                 // Hz: SSB 1800 / 2400 / 2800, CW 250 / 500 / 1000, FM 12500 / 25000
+    squelch: boolean;           // FM
+}
+
+const CW_PITCH = 600;
+const AUDIO_CHUNK = 800;        // samples per frame to the browser (50 ms at 16 kHz)
+const MAX_BUFFERED = 256 * 1024;
+
+let listen: ListenState | null = null;
+const listeners = new Set<WebSocket>();
+let listenState: "ok" | "outside" | "no-audio" | "no-fm" | "starting" = "starting";
+let listenUnsub: (() => void) | null = null;
+let pcmChunks: Buffer[] = [];
+let pcmSamples = 0;
+let cwDecoder: CwDecoder | null = null;
+let cwText = "";
+let cwSentAt = 0;
+
+function passBand(state: ListenState): [number, number] {
+    if (state.mode === "cw") {
+        const half = Math.max(100, Math.min(600, state.bw / 2));
+        return [CW_PITCH - half, CW_PITCH + half];
+    }
+    const bw = Math.max(1200, Math.min(3200, state.bw));
+    const lo = bw >= 2800 ? 200 : 300;
+    return [lo, lo + bw];
+}
+
+/* the demodulator to the listening frequency (after every tune / centre / fs change) */
+function applyListen(): void {
+    if (!listen || !sdrProcess) return;
+    if (!audioCapable) {
+        listenState = "no-audio";
+        sendListenStatus();
+        return;
+    }
+    const cw = listen.mode === "cw";
+    const offset = listen.hz - centerHz - (cw ? CW_PITCH : 0);
+    if (Math.abs(offset) > fsHz * 0.45) {
+        listenState = "outside";
+        sdrCommand("demod 0 off");
+        sendListenStatus();
+        return;
+    }
+    if (listen.mode === "fm") {
+        if (demodVersion < 3) {
+            listenState = "no-fm";
+            sdrCommand("demod 0 off");
+            sendListenStatus();
+            return;
+        }
+        sdrCommand(`demod ${Math.round(offset)} fm ${listen.squelch ? 1 : 0} ${listen.bw >= 20000 ? 25000 : 12500}`);
+        listenState = "ok";
+        sendListenStatus();
+        return;
+    }
+    const [lo, hi] = passBand(listen);
+    if (demodVersion >= 2) sdrCommand(`demod ${Math.round(offset)} ${listen.mode} ${lo} ${hi}`);
+    else sdrCommand(`demod ${Math.round(offset)} ${listen.mode === "lsb" ? "lsb" : "usb"}`);   // older program: CW = USB, 300-2700 Hz
+    listenState = "ok";
+    sendListenStatus();
+}
+
+function listenStatus(): object {
+    return {
+        type: "listen",
+        on: !!listen,
+        freq: listen?.hz ?? null,
+        mode: listen?.mode ?? null,
+        bw: listen?.bw ?? null,
+        squelch: listen?.squelch ?? true,
+        state: listen ? listenState : "off",
+        listening: listeners.size,
+        cwFilter: demodVersion >= 2,
+        fm: demodVersion >= 3,
+        centerHz,
+        fsHz
+    };
+}
+
+function sendListenStatus(): void {
+    const text = JSON.stringify(listenStatus());
+    for (const client of clients) {
+        if (client.readyState === WebSocket.OPEN) client.send(text);
+    }
+}
+
+function onListenAudio(pcm: Buffer, rate: number): void {
+    if (!listen || listenState !== "ok") return;
+    if (listen.mode === "cw") {
+        if (!cwDecoder) {
+            cwDecoder = new CwDecoder(rate, char => { cwText += char; });
+            cwDecoder.setPitch(0);
+        }
+        cwDecoder.feed(pcm, 1);
+        const now = Date.now();
+        if (cwText && now - cwSentAt > 250) {
+            const stats = cwDecoder.stats();
+            const text = JSON.stringify({ type: "cw", text: cwText, wpm: stats.wpm, tone: stats.tone, signal: stats.signal });
+            cwText = "";
+            cwSentAt = now;
+            for (const client of listeners) if (client.readyState === WebSocket.OPEN) client.send(text);
+        }
+    }
+    pcmChunks.push(pcm);
+    pcmSamples += pcm.length / 2;
+    if (pcmSamples < AUDIO_CHUNK) return;
+    const frame = Buffer.alloc(6 + pcmSamples * 2);
+    frame.writeUInt16LE(0, 0);
+    frame.writeUInt32LE(rate, 2);
+    Buffer.concat(pcmChunks).copy(frame, 6);
+    pcmChunks = [];
+    pcmSamples = 0;
+    for (const client of listeners) {
+        // a slow connection: drop audio instead of piling it up (latency)
+        if (client.readyState === WebSocket.OPEN && client.bufferedAmount < MAX_BUFFERED) client.send(frame);
+    }
+}
+
+function setListen(socket: WebSocket, command: { freq?: unknown; mode?: unknown; bw?: unknown; squelch?: unknown }): void {
+    const mode = String(command.mode ?? "").toLowerCase();
+    const hz = Number(command.freq);
+    if (!["usb", "lsb", "cw", "fm"].includes(mode) || !Number.isFinite(hz) || hz < 1e6 || hz > 2e9) return;
+    const bw = Number(command.bw);
+    const changedMode = listen?.mode !== mode;
+    listen = {
+        hz: Math.round(hz),
+        mode: mode as ListenMode,
+        bw: Number.isFinite(bw) && bw > 0 ? bw : (mode === "cw" ? 500 : mode === "fm" ? 12500 : 2400),
+        squelch: command.squelch !== false
+    };
+    if (changedMode) {
+        cwDecoder = null;
+        cwText = "";
+    }
+    listeners.add(socket);
+    if (!listenUnsub) listenUnsub = subscribeSdrAudio(onListenAudio);
+    applyListen();
+}
+
+function stopListen(socket: WebSocket): void {
+    if (!listeners.delete(socket)) return;
+    if (listeners.size > 0) {
+        sendListenStatus();
+        return;
+    }
+    listen = null;
+    listenUnsub?.();
+    listenUnsub = null;
+    pcmChunks = [];
+    pcmSamples = 0;
+    cwDecoder = null;
+    cwText = "";
+    if (!hunterWants) sdrCommand("demod 0 off");
+    sendListenStatus();
 }
 
 export function sdrCenter(): { centerHz: number; fsHz: number } {
@@ -309,7 +483,9 @@ function broadcastStatus(): void {
             wanted: wanting.get(client) !== false,
             clients: status.clients,
             wantedBy: status.wantedBy,
-            sweep: status.sweep
+            sweep: status.sweep,
+            centerHz,
+            fsHz
         }));
     }
 
@@ -380,6 +556,7 @@ async function startSdrProcess(): Promise<void> {
     sdrProcess = child;
     fftSent = null;
     audioCapable = false;
+    demodVersion = 0;
     audioBuffer = Buffer.alloc(0);
     const audioPipe = (child as unknown as { stdio: Array<Readable | null> }).stdio[3];
     audioPipe?.on("data", (data: Buffer) => processSdrAudio(data));
@@ -400,7 +577,11 @@ async function startSdrProcess(): Promise<void> {
                 data.toString().trim();
 
             if (message) {
-                if (message.includes("audio demodulator")) audioCapable = true;
+                if (message.includes("audio demodulator")) {
+                    audioCapable = true;
+                    demodVersion = /demodulator v(\d+)/.exec(message) ? Number(/demodulator v(\d+)/.exec(message)![1]) : 1;
+                    applyListen();      // a page listened before the program was up
+                }
                 console.log(
                     `[SDR] ${message}`
                 );
@@ -619,6 +800,7 @@ export function startSdrWebSocket(server: Server): void {
             /* start the RSP1B (or keep it running) */
             updateSdr("connect");
             broadcastStatus();
+            socket.send(JSON.stringify(listenStatus()));
 
             /*
              * JSON-Kommandos vom Browser an den
@@ -670,6 +852,15 @@ export function startSdrWebSocket(server: Server): void {
                                 text: `SDR keeps running - still used by ${wantedBy()} other page(s) (e.g. a remote page)`
                             }));
                         }
+                        return;
+                    }
+
+                    if (command.type === "listen") {
+                        setListen(socket, command);
+                        return;
+                    }
+                    if (command.type === "listen_stop") {
+                        stopListen(socket);
                         return;
                     }
 
@@ -745,6 +936,9 @@ export function startSdrWebSocket(server: Server): void {
                     if (line) {
                         noteCommand(line);
                         sdrProcess.stdin.write(line);
+                        // the SDR moved: keep the listening frequency (new offset)
+                        if (listen && /^(freq|fs) /.test(line)) applyListen();
+                        if (/^(freq|fs) /.test(line)) sendListenStatus();
                     }
                 }
             );
@@ -754,6 +948,7 @@ export function startSdrWebSocket(server: Server): void {
                 () => {
 
                     clients.delete(socket);
+                    stopListen(socket);
 
                     console.log(
                         `SDR WS: client disconnected, clients=${clients.size}`
@@ -770,6 +965,7 @@ export function startSdrWebSocket(server: Server): void {
                 () => {
 
                     clients.delete(socket);
+                    stopListen(socket);
                     updateSdr("disconnect");
                 }
             );

@@ -2,7 +2,9 @@
 /*
  * SHACK-SERVER - RSP1B SDR
  * WebSocket /sdr
- * KEIN Audio, KEIN CAT, KEINE Transceiver-Steuerung
+ * Audio: LISTEN (USB / LSB / CW) - the server demodulates one frequency
+ * and sends it (binary frames starting with uint16 0), CW also as text.
+ * No CAT, no transceiver control.
  */
 
 const $ = id => document.getElementById(id);
@@ -30,10 +32,161 @@ let smoothValues = null;
 let lastValues = null;
 let lastDbMax = -Infinity;
 
-const SPANS = [250000, 500000, 1000000, 2000000, 4000000, 8000000, 16000000];
-let spanIndex = 3;
+/* the spectrum covers the sample rate; zoom shows the middle part */
+let fsHz = 2000000;
 let centerHz = 14074000;
 let zoom = 1;
+let centerSentAt = 0;
+
+function viewSpan() {
+    return fsHz / zoom;
+}
+
+/* =========================================================
+   LISTEN: audio from the SDR (USB / LSB / CW) + CW text
+   One receiver on the server for all pages: every page shows
+   where it listens, a page plays the audio after LISTEN here.
+   ========================================================= */
+
+const FILTERS = {
+    usb: [[1800, "1.8 kHz"], [2400, "2.4 kHz"], [2800, "2.8 kHz"]],
+    lsb: [[1800, "1.8 kHz"], [2400, "2.4 kHz"], [2800, "2.8 kHz"]],
+    cw: [[250, "250 Hz"], [500, "500 Hz"], [1000, "1 kHz"]],
+    fm: [[12500, "12.5 kHz"], [25000, "25 kHz"]]
+};
+
+/* tuning steps: click raster, wheel / arrow keys */
+function rxStep(mode, wheel) {
+    if (mode === "cw") return 10;
+    if (mode === "fm") return wheel ? 6250 : 12500;
+    return 50;
+}
+
+let listenMode = null;          // this page listens: "usb" | "lsb" | "cw"
+let rxHz = null;                // the receiver (from the server, all pages)
+let rxMode = null;
+let rxBw = 2400;
+let rxState = "off";
+let cwFilterOk = true;
+let fmOk = true;
+let squelch = true;
+let rxSentAt = 0;
+let rxTimer = null;
+
+let audioCtx = null;
+let audioGain = null;
+let audioNext = 0;
+
+function ensureAudio() {
+    if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) {
+            log("This browser cannot play audio (Web Audio)");
+            return;
+        }
+        audioCtx = new Ctx();
+        audioGain = audioCtx.createGain();
+        audioGain.connect(audioCtx.destination);
+        setVolume();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+}
+
+function setVolume() {
+    const value = $("vol") ? Number($("vol").value) / 100 : 0.7;
+    if ($("volValue")) $("volValue").textContent = Math.round(value * 100) + " %";
+    if (audioGain) audioGain.gain.value = value * value * 2;
+}
+
+/* small jitter buffer: 150 ms ahead, never more than 0.6 s (latency) */
+function playAudio(buffer, rate) {
+    if (!listenMode || !audioCtx || audioCtx.state !== "running") return;
+    const pcm = new Int16Array(buffer.slice(6));
+    if (!pcm.length) return;
+    const now = audioCtx.currentTime;
+    if (audioNext < now + 0.02) audioNext = now + 0.15;
+    if (audioNext > now + 0.6) return;
+    const chunk = audioCtx.createBuffer(1, pcm.length, rate);
+    const out = chunk.getChannelData(0);
+    for (let i = 0; i < pcm.length; i++) out[i] = pcm[i] / 32768;
+    const source = audioCtx.createBufferSource();
+    source.buffer = chunk;
+    source.connect(audioGain);
+    source.start(audioNext);
+    audioNext += chunk.duration;
+}
+
+function fillFilters(mode, bw) {
+    const select = $("filter");
+    if (!select) return;
+    const list = FILTERS[mode] || FILTERS.usb;
+    const key = list.map(f => f[0]).join(",");
+    if (select.dataset.key !== key) {
+        select.innerHTML = list.map(f => `<option value="${f[0]}">${f[1]}</option>`).join("");
+        select.dataset.key = key;
+    }
+    const wanted = list.find(f => f[0] === bw) ? bw : (mode === "cw" ? 500 : 2400);
+    select.value = String(wanted);
+}
+
+function sendListen() {
+    if (!listenMode || rxHz === null) return;
+    rxSentAt = Date.now();
+    sendCommand({ type: "listen", freq: Math.round(rxHz), mode: listenMode, bw: rxBw, squelch });
+}
+
+/* a new receive frequency (click, wheel, keys) - sent at most every 40 ms */
+function tuneRx(hz, wheel) {
+    const step = rxStep(listenMode, wheel);
+    rxHz = Math.round(hz / step) * step;
+    rxMode = listenMode;
+    placeRxMarks();
+    showRx();
+    if (rxTimer) return;
+    sendListen();
+    rxTimer = setTimeout(() => {
+        rxTimer = null;
+        if (Date.now() - rxSentAt >= 40) sendListen();
+    }, 40);
+}
+
+function startListen(mode) {
+    if (mode === "off") {
+        if (listenMode) {
+            sendCommand({ type: "listen_stop" });
+            log("LISTEN off");
+        }
+        listenMode = null;
+        if (audioCtx) audioCtx.suspend();
+        $("cwText").textContent = "";
+        $("cwWpm").textContent = "";
+        markListenButtons();
+        showRx();
+        return;
+    }
+    ensureAudio();
+    if (listenMode !== mode) {
+        $("cwText").textContent = "";
+        $("cwWpm").textContent = "";
+    }
+    /* the frequency: the one already listened to, otherwise in the view (not on the DC spike in the middle) */
+    const half = viewSpan() / 2;
+    if (rxHz === null || Math.abs(rxHz - centerHz) > half) {
+        const raster = mode === "fm" ? 12500 : 1000;
+        rxHz = Math.round((centerHz + viewSpan() / 8) / raster) * raster;
+    }
+    if (mode === "fm") rxHz = Math.round(rxHz / 6250) * 6250;
+    if (listenMode !== mode) rxBw = mode === "cw" ? 500 : mode === "fm" ? 12500 : 2400;
+    listenMode = mode;
+    rxMode = mode;
+    fillFilters(mode, rxBw);
+    markListenButtons();
+    sendListen();
+    placeRxMarks();
+    showRx();
+    log("LISTEN " + mode.toUpperCase() + " " + formatFrequency(rxHz));
+}
+
 
 const MIN_HZ = 1000000;
 const MAX_HZ = 1000000000;
@@ -44,7 +197,7 @@ let hamView = false;
 function drawBandOverlay(context, width, height) {
     if (typeof BANDPLAN_DATA === "undefined" || !Array.isArray(BANDPLAN_DATA)) return;
 
-    const half = SPANS[spanIndex] / 2;
+    const half = viewSpan() / 2;
     const viewMin = (centerHz - half) / 1000000;   /* MHz */
     const viewMax = (centerHz + half) / 1000000;   /* MHz */
 
@@ -165,6 +318,13 @@ function handleInfo(message) {
         log(message.text);
     }
 
+    if (message.type === "listen") handleListen(message);
+    if (message.type === "cw") handleCw(message);
+
+    if ((message.type === "sdr-status" || message.type === "listen") && typeof message.fsHz === "number") {
+        syncFromServer(message.centerHz, message.fsHz);
+    }
+
     if (message.type === "sdr-status") {
         const wasRunning = sdrRunning;
         sdrRunning = message.status === "running";
@@ -224,6 +384,12 @@ function connectSdr() {
         if (data.byteLength < 2) return;
 
         const bins = data.getUint16(0, true);
+
+        /* audio (LISTEN): uint16 0, uint32 rate, int16 samples */
+        if (bins === 0) {
+            if (data.byteLength > 6) playAudio(event.data, data.getUint32(2, true));
+            return;
+        }
 
         if (bins <= 0 || data.byteLength < 2 + bins * 4) {
             log("Invalid FFT frame");
@@ -296,7 +462,7 @@ function clampFreq(hz) {
 function setCenter(hz, send) {
     centerHz = clampFreq(hz);
 
-    const half = SPANS[spanIndex] / 2;
+    const half = viewSpan() / 2;
 
     if ($("freq")) {
         $("freq").textContent = formatFrequency(centerHz);
@@ -313,30 +479,34 @@ function setCenter(hz, send) {
         $("rightLabel").textContent = formatShort(centerHz + half);
     }
 
+    if ($("zoomValue")) {
+        $("zoomValue").textContent = zoom + "× · " + formatShort(viewSpan());
+    }
+
     redraw();
+    placeRxMarks();
 
     if (send) {
+        centerSentAt = Date.now();
         sendCommand({ type: "center", freq: centerHz });
     }
 }
 
-function setSpan(index) {
-    spanIndex = Math.max(0, Math.min(SPANS.length - 1, index));
-
-    if ($("spanValue")) {
-        $("spanValue").textContent =
-            formatShort(SPANS[spanIndex]);
+function setZoom(value) {
+    zoom = Math.max(1, Math.min(8, Math.round(value)));
+    if ($("zoom")) {
+        $("zoom").value = zoom;
+        paintRange($("zoom"));
     }
-
-    setCenter(centerHz, true);
+    setCenter(centerHz, false);
 }
 
 function stepDown() {
-    setCenter(centerHz - SPANS[spanIndex] / 10, true);
+    setCenter(centerHz - viewSpan() / 10, true);
 }
 
 function stepUp() {
-    setCenter(centerHz + SPANS[spanIndex] / 10, true);
+    setCenter(centerHz + viewSpan() / 10, true);
 }
 
 function displayRange() {
@@ -716,15 +886,45 @@ function redraw() {
     }
 }
 
-function canvasClickTune(canvas, event) {
-    if (!canvas || !lastValues) return;
-
+function hzAt(canvas, event) {
     const rect = canvas.getBoundingClientRect();
     const fraction = (event.clientX - rect.left) / rect.width;
+    return centerHz + (fraction - 0.5) * viewSpan();
+}
 
-    const offset = (fraction - 0.5) * SPANS[spanIndex] / zoom;
+/* CW: a click is a few 100 Hz to kHz wide - take the strongest bin within 4 px
+   (of the smoothed spectrum: a keyed signal is not in every frame) */
+function cwPeak(hz, canvas) {
+    const values = smoothValues && lastValues && smoothValues.length === lastValues.length ? smoothValues : lastValues;
+    if (!values) return hz;
+    const bins = values.length;
+    const binHz = fsHz / bins;
+    const range = viewSpan() / Math.max(1, canvas.getBoundingClientRect().width) * 4;
+    const from = Math.max(0, Math.floor((hz - range - centerHz) / binHz + bins / 2));
+    const to = Math.min(bins - 1, Math.ceil((hz + range - centerHz) / binHz + bins / 2));
+    let best = -1;
+    let bestDb = -Infinity;
+    for (let i = from; i <= to; i++) {
+        if (values[i] > bestDb) {
+            bestDb = values[i];
+            best = i;
+        }
+    }
+    return best < 0 ? hz : centerHz + (best - bins / 2) * binHz;
+}
 
-    setCenter(centerHz + offset, true);
+function canvasClickTune(canvas, event) {
+    if (!canvas) return;
+
+    /* listening: click = receive there, the SDR stays (Shift: move the SDR) */
+    if (listenMode && !event.shiftKey) {
+        const hz = hzAt(canvas, event);
+        tuneRx(listenMode === "cw" ? cwPeak(hz, canvas) : hz);
+        return;
+    }
+    if (!lastValues) return;
+
+    setCenter(hzAt(canvas, event), true);
     log("Tuned to " + formatFrequency(centerHz));
 }
 
@@ -874,16 +1074,11 @@ document.querySelectorAll("[data-f]").forEach(button => {
         if (band) {
             const bwHz = (band.max - band.min) * 1000000;
 
-            /* kleinsten Span wählen, der das Band vollständig zeigt */
-            let idx = SPANS.findIndex(s => s >= bwHz * 1.15);
-            if (idx === -1) idx = SPANS.length - 1;
-
-            spanIndex = idx;
-            if ($("span")) {
-                $("span").value = idx;
-            }
-            if ($("spanValue")) {
-                $("spanValue").textContent = formatShort(SPANS[idx]);
+            /* largest zoom that still shows the whole band */
+            zoom = Math.max(1, Math.min(8, Math.floor(fsHz / (bwHz * 1.15))));
+            if ($("zoom")) {
+                $("zoom").value = zoom;
+                paintRange($("zoom"));
             }
 
             const center = (band.min + band.max) / 2 * 1000000;
@@ -894,7 +1089,7 @@ document.querySelectorAll("[data-f]").forEach(button => {
 
             log(name + ": " + band.min.toFixed(3) +
                 " - " + band.max.toFixed(3) + " MHz" +
-                " (Span " + formatShort(SPANS[idx]) + ")");
+                " (" + formatShort(viewSpan()) + " shown)");
         } else {
             setCenter(mhz * 1000000, true);
             log("Band " + name + " -> " + formatFrequency(centerHz));
@@ -915,14 +1110,13 @@ if ($("center")) {
 if ($("sample")) {
     $("sample").onchange = () => {
         const rate = Number($("sample").value);
+        fsHz = rate;
+        setCenter(centerHz, false);
         log("Sample rate " + (rate / 1000000) + " MS/s");
         sendCommand({ type: "start", sample_rate: rate });
     };
 }
 
-if ($("span")) {
-    $("span").oninput = () => setSpan(Number($("span").value));
-}
 
 if ($("lna")) {
     $("lna").oninput = () => {
@@ -938,26 +1132,6 @@ if ($("ifgr")) {
     };
 }
 
-if ($("demod")) {
-    $("demod").onchange = () => {
-        const bw = Number($("bw").value);
-        sendCommand({
-            type: "demod",
-            mode: $("demod").value,
-            bw: bw
-        });
-        log("Demod " + $("demod").value + " / " + (bw / 1000) + " kHz");
-    };
-}
-
-if ($("bw")) {
-    $("bw").oninput = () => {
-        $("bwValue").textContent = ($("bw").value / 1000) + " kHz";
-    };
-    $("bw").onchange = () => {
-        sendCommand({ type: "demod", mode: $("demod").value, bw: Number($("bw").value) });
-    };
-}
 
 if ($("ref")) {
     $("ref").oninput = () => {
@@ -974,14 +1148,236 @@ if ($("base")) {
 }
 
 if ($("zoom")) {
-    $("zoom").oninput = () => {
-        zoom = Number($("zoom").value);
-        $("zoomValue").textContent = zoom + "×";
-        redraw();
+    $("zoom").oninput = () => setZoom(Number($("zoom").value));
+}
+
+window.addEventListener("resize", () => { redraw(); placeRxMarks(); });
+
+function markListenButtons() {
+    document.querySelectorAll("[data-listen]").forEach(button => {
+        button.classList.toggle("active", (listenMode || "off") === button.dataset.listen);
+    });
+    const label = document.querySelector(".waterlabel");
+    if (label) {
+        label.textContent = listenMode
+            ? "RSP1B · LIVE WATERFALL · CLICK = RECEIVE THERE · SHIFT+CLICK = MOVE SDR"
+            : "RSP1B · LIVE WATERFALL · CLICK TO TUNE SDR";
+    }
+    if ($("sqlRow")) $("sqlRow").style.display = listenMode === "fm" ? "" : "none";
+    if ($("sql")) {
+        $("sql").textContent = squelch ? "ON" : "OFF";
+        $("sql").classList.toggle("active", squelch);
+    }
+}
+
+function handleListen(message) {
+    rxState = message.state || "off";
+    cwFilterOk = message.cwFilter !== false;
+    fmOk = message.fm !== false;
+    if (typeof message.squelch === "boolean") squelch = message.squelch;
+    if (message.on && typeof message.freq === "number") {
+        /* our own fast tuning: do not jump back to an older echo */
+        if (Date.now() - rxSentAt > 400) {
+            rxHz = message.freq;
+            rxMode = message.mode;
+            rxBw = message.bw || rxBw;
+            if (listenMode && message.mode !== listenMode) {
+                listenMode = message.mode;          // another page switched the mode
+                markListenButtons();
+            }
+            if (listenMode) fillFilters(listenMode, rxBw);
+        }
+    } else if (!message.on) {
+        rxMode = null;
+        if (listenMode && message.listening === 0) {
+            /* the server forgot us (restart): listen again */
+            sendListen();
+        }
+    }
+    markListenButtons();
+    placeRxMarks();
+    showRx();
+}
+
+function handleCw(message) {
+    const box = $("cwText");
+    if (!box || !listenMode) return;
+    let text = (box.dataset.text || "") + message.text;
+    text = text.replace(/\s+/g, " ").slice(-300);
+    box.dataset.text = text;
+    box.innerHTML = "<span></span>";
+    box.firstChild.textContent = text;
+    if ($("cwWpm")) $("cwWpm").textContent = message.wpm ? message.wpm + " WPM · " + message.tone + " Hz" : "";
+}
+
+function showRx() {
+    const bar = $("rxbar");
+    if (!bar) return;
+    const visible = !!listenMode || (rxMode && rxHz !== null);
+    bar.classList.toggle("on", !!visible);
+    if (!visible) return;
+    $("rxFreq").textContent = "RX " + formatFrequency(rxHz);
+    const mode = (listenMode || rxMode || "").toUpperCase();
+    $("rxMode").textContent = mode + " · " + (FILTERS[listenMode || rxMode] || []).reduce((label, f) => f[0] === rxBw ? f[1] : label, rxBw + " Hz");
+    const state = $("rxState");
+    let text = "";
+    let warn = false;
+    if (!listenMode) text = "another page listens – LISTEN to hear it here";
+    else if (rxState === "outside") { text = "outside the SDR range – click in the waterfall"; warn = true; }
+    else if (rxState === "no-audio") { text = "SDR program without audio – run Settings → Software update"; warn = true; }
+    else if (!sdrRunning) { text = "SDR stopped – CONNECT"; warn = true; }
+    else if (audioCtx && audioCtx.state !== "running") { text = "click LISTEN again to allow audio"; warn = true; }
+    else if (rxState === "no-fm") { text = "FM needs the new SDR program – run Settings → Software update"; warn = true; }
+    else if (listenMode === "fm" && squelch) text = "♪ audio · squelch on";
+    else if (listenMode === "cw" && !cwFilterOk) { text = "CW with the SSB filter – Software update for the narrow CW filter"; warn = true; }
+    else text = "♪ audio";
+    state.textContent = text;
+    state.classList.toggle("warn", warn);
+    $("cwText").style.display = (listenMode === "cw") ? "" : "none";
+    $("cwWpm").style.display = (listenMode === "cw") ? "" : "none";
+}
+
+/* the yellow pass band + the receive line over spectrum and waterfall */
+function placeRxMarks() {
+    for (const id of ["rxSpec", "rxWater"]) {
+        const mark = $(id);
+        if (!mark) continue;
+        const mode = listenMode || rxMode;
+        if (!mode || rxHz === null) {
+            mark.classList.remove("on");
+            continue;
+        }
+        let lo;
+        let hi;
+        if (mode === "cw" || mode === "fm") { lo = rxHz - rxBw / 2; hi = rxHz + rxBw / 2; }
+        else {
+            const edge = rxBw >= 2800 ? 200 : 300;      // as the server's filter
+            if (mode === "lsb") { lo = rxHz - rxBw - edge; hi = rxHz - edge; }
+            else { lo = rxHz + edge; hi = rxHz + rxBw + edge; }
+        }
+        const span = viewSpan();
+        const x = hz => ((hz - centerHz) / span + 0.5) * 100;
+        const left = x(lo);
+        const right = x(hi);
+        const line = x(rxHz);
+        if (right < 0 || left > 100) {
+            mark.classList.remove("on");
+            continue;
+        }
+        mark.classList.add("on");
+        /* at least 3 px wide, the pass band is narrow at 2 MHz */
+        mark.style.left = left + "%";
+        mark.style.width = "max(3px, " + (right - left) + "%)";
+        const inner = mark.firstChild || mark.appendChild(document.createElement("i"));
+        const width = right - left || 1;
+        inner.style.left = ((line - left) / width * 100) + "%";
+    }
+}
+
+/* centre and sample rate from the server (other pages, the hunter) */
+function syncFromServer(center, fs) {
+    let changed = false;
+    if (typeof fs === "number" && fs > 0 && fs !== fsHz) {
+        fsHz = fs;
+        if ($("sample")) $("sample").value = String(fs);
+        changed = true;
+    }
+    if (typeof center === "number" && center > 0 && Math.abs(center - centerHz) > 1
+        && Date.now() - centerSentAt > 1500 && !(typeof $ === "function" && $("scan") && $("scan").classList.contains("active"))) {
+        centerHz = center;
+        changed = true;
+    }
+    if (changed) setCenter(centerHz, false);
+}
+
+document.querySelectorAll("[data-listen]").forEach(button => {
+    button.onclick = () => startListen(button.dataset.listen);
+});
+
+if ($("filter")) {
+    $("filter").onchange = () => {
+        rxBw = Number($("filter").value);
+        sendListen();
+        placeRxMarks();
+        showRx();
     };
 }
 
-window.addEventListener("resize", redraw);
+/* frequency entry: "14.025" MHz, "145500" kHz, "7074k", "438.65M", "14025000" Hz */
+function parseFrequency(text) {
+    const match = /^\s*([\d]+(?:[.,]\d*)?)\s*(hz|k|khz|m|mhz)?\s*$/i.exec(text || "");
+    if (!match) return null;
+    const value = Number(match[1].replace(",", "."));
+    const unit = (match[2] || "").toLowerCase();
+    let hz;
+    if (unit.startsWith("m")) hz = value * 1e6;
+    else if (unit.startsWith("k")) hz = value * 1e3;
+    else if (unit === "hz") hz = value;
+    else if (value < 2000) hz = value * 1e6;        // 14.025, 145.5, 432
+    else if (value < 2e6) hz = value * 1e3;         // 14025, 145500
+    else hz = value;                                // 14025000
+    return hz >= MIN_HZ && hz <= MAX_HZ ? Math.round(hz) : null;
+}
+
+if ($("freqForm")) {
+    $("freqForm").onsubmit = event => {
+        event.preventDefault();
+        const input = $("freqInput");
+        const hz = parseFrequency(input.value);
+        input.classList.toggle("bad", hz === null);
+        if (hz === null) {
+            log("Frequency not understood: " + input.value + " (e.g. 14.025, 145500, 7074k)");
+            return;
+        }
+        input.blur();
+        if (listenMode) {
+            /* outside the view (or near the edge): move the SDR, the receiver
+               a bit beside the middle (DC spike of the RSP1B) */
+            const half = viewSpan() / 2;
+            if (Math.abs(hz - centerHz) > half * 0.9) {
+                setCenter(hz - Math.min(viewSpan() / 8, 100000), true);
+            }
+            tuneRx(hz, true);
+            log("RX " + formatFrequency(rxHz));
+        } else {
+            setCenter(hz, true);
+            log("Tuned to " + formatFrequency(centerHz));
+        }
+    };
+    $("freqInput").addEventListener("input", () => $("freqInput").classList.remove("bad"));
+}
+
+if ($("vol")) $("vol").oninput = setVolume;
+
+if ($("sql")) {
+    $("sql").onclick = () => {
+        squelch = !squelch;
+        markListenButtons();
+        sendListen();
+        showRx();
+    };
+}
+
+/* fine tuning: mouse wheel over spectrum / waterfall, arrow keys */
+function wheelTune(event) {
+    if (!listenMode || rxHz === null) return;
+    event.preventDefault();
+    const step = rxStep(listenMode, true) * (event.shiftKey ? 10 : 1);
+    tuneRx(rxHz + (event.deltaY < 0 ? step : -step), true);
+}
+for (const id of ["spectrum", "waterfall"]) {
+    if ($(id)) $(id).addEventListener("wheel", wheelTune, { passive: false });
+}
+document.addEventListener("keydown", event => {
+    if (!listenMode || rxHz === null) return;
+    if (event.target && /INPUT|SELECT|TEXTAREA/.test(event.target.tagName)) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const step = rxStep(listenMode, true) * (event.shiftKey ? 10 : 1);
+    tuneRx(rxHz + (event.key === "ArrowRight" ? step : -step), true);
+});
+
+markListenButtons();
 
 setStatus(false);
 
@@ -989,7 +1385,7 @@ setCenter(centerHz, false);
 
 log("RSP1B SDR interface ready");
 log("Using SHACK-SERVER /sdr");
-log("No audio / no CAT / no transceiver control");
+log("LISTEN: USB / LSB / CW / FM audio from the SDR, CW as text");
 
 connectSdr();
 

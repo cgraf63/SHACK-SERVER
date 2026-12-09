@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SHACK-SERVER — RSP1B SDR</title>
-<link rel="stylesheet" href="/css/rsp1b.css?v=20261009-4">
+<link rel="stylesheet" href="/css/rsp1b.css?v=20261209-2">
 
 </head>
 <body>
@@ -57,8 +57,6 @@
 <option value="8000000">8 MS/s</option>
 <option value="10000000">10 MS/s</option>
 </select>
-<div class="row"><span class="label">Span</span><span class="value" id="spanValue">2 MHz</span></div>
-<input id="span" type="range" min="0" max="6" value="3">
 <div class="row"><span class="label">LNA</span><span class="value" id="lnaValue">0</span></div>
 <input id="lna" type="range" min="0" max="8" value="0">
 <div class="row"><span class="label">IF gain reduction</span><span class="value" id="ifValue">30 dB</span></div>
@@ -66,13 +64,19 @@
 </div>
 
 <div class="section">
-<h3>DEMOD</h3>
-<select id="demod">
-<option>WFM</option><option>NFM</option><option>AM</option><option>USB</option>
-<option>LSB</option><option>CW</option><option>SAM</option>
-</select>
-<div class="row"><span class="label">Bandwidth</span><span class="value" id="bwValue">12 kHz</span></div>
-<input id="bw" type="range" min="200" max="200000" step="100" value="12000">
+<h3>LISTEN</h3>
+<div class="listengrid">
+  <button class="btn" data-listen="off">OFF</button>
+  <button class="btn" data-listen="lsb">LSB</button>
+  <button class="btn" data-listen="usb">USB</button>
+  <button class="btn" data-listen="cw">CW</button>
+  <button class="btn" data-listen="fm">FM</button>
+</div>
+<div class="row"><span class="label">Filter</span><select id="filter"></select></div>
+<div class="row" id="sqlRow" style="display:none"><span class="label">Squelch (FM)</span><button class="btn active" id="sql">ON</button></div>
+<div class="row"><span class="label">Volume</span><span class="value" id="volValue">70 %</span></div>
+<input id="vol" type="range" min="0" max="100" value="70">
+<p class="help">While listening: click in the waterfall = receive there (the SDR stays put), mouse wheel or ← → = fine tuning (Shift ×10), Shift+click = move the SDR there. CW is decoded as text. FM: 2 m / 70 cm, 12.5 kHz raster.</p>
 </div>
 
 <div class="section">
@@ -81,7 +85,7 @@
 <input id="ref" type="range" min="-120" max="20" value="-30">
 <div class="row"><span class="label">Base</span><span class="value" id="baseValue">−120 dB</span></div>
 <input id="base" type="range" min="-160" max="0" value="-120">
-<div class="row"><span class="label">Zoom</span><span class="value" id="zoomValue">1×</span></div>
+<div class="row"><span class="label">Zoom</span><span class="value" id="zoomValue">1× · 2 MHz</span></div>
 <input id="zoom" type="range" min="1" max="8" value="1">
 </div>
 
@@ -107,16 +111,26 @@
   <button class="btn" id="minus">−</button>
   <button class="btn" id="plus">+</button>
   <button class="btn" id="center">CENTER</button>
+  <form id="freqForm" class="freqform" autocomplete="off"><input id="freqInput" type="text" inputmode="decimal" placeholder="Frequency e.g. 14.025 / 145500" title="MHz (14.025), kHz (145500) or with unit (7074k, 438.65M). While listening: the receive frequency, otherwise the SDR centre."><button class="btn" type="submit">GO</button></form>
   <div style="text-align:right;color:var(--muted);font-size:10px" id="range">13.074–15.074 MHz</div>
 </div>
 
 <div class="card"><canvas id="spectrum"></canvas>
+<div class="rxmark" id="rxSpec"><i></i></div>
 <div class="overlay"><span id="leftLabel">13.074 MHz</span><span id="rightLabel">15.074 MHz</span></div>
 </div>
 
 <div class="card"><canvas id="waterfall"></canvas>
+<div class="rxmark" id="rxWater"><i></i></div>
 <div class="waterlabel">RSP1B · LIVE WATERFALL · CLICK TO TUNE SDR</div></div>
 
+<div class="rxbar" id="rxbar">
+  <span class="rxfreq" id="rxFreq">RX –</span>
+  <span class="rxmode" id="rxMode"></span>
+  <span class="rxstate" id="rxState"></span>
+  <span class="cwtext" id="cwText"></span>
+  <span class="cwwpm" id="cwWpm"></span>
+</div>
 <div class="metrics">
   <div class="metric"><h4>SIGNAL POWER</h4><div class="bar"><div class="fill" id="powerFill"></div></div><p id="power">-- dBm</p></div>
   <div class="metric"><h4>SNR</h4><div class="bar"><div class="fill" id="snrFill"></div></div><p id="snr">-- dB</p></div>
@@ -128,7 +142,7 @@
 </div>
 
 <script src="/js/bandplan-data.js?v=20260924-1"></script>
-<script src="/js/rsp1b.js?v=20261123-1"></script>
+<script src="/js/rsp1b.js?v=20261209-2"></script>
 
 <script src="/js/demo-banner.js?v=1"></script>
 <script>

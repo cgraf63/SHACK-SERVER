@@ -68,8 +68,8 @@ input[type=range]{width:100%;accent-color:var(--cyan)}
 .row{display:grid;grid-template-columns:1fr auto;gap:7px;align-items:center;margin:6px 0}
 .label{font-size:10px;color:var(--muted)}
 .value{font-size:11px;font-variant-numeric:tabular-nums}
-.mainview{min-width:0;min-height:0;display:grid;grid-template-rows:46px minmax(0,1fr) 235px 95px;gap:8px}
-.tuningbar{display:grid;grid-template-columns:auto minmax(280px,440px) auto auto auto 1fr;align-items:center;gap:8px;
+.mainview{min-width:0;min-height:0;display:grid;grid-template-rows:46px minmax(0,1fr) 235px auto 95px;gap:8px}
+.tuningbar{display:grid;grid-template-columns:auto minmax(240px,400px) auto auto auto auto 1fr;align-items:center;gap:8px;
 background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px}
 .freq{font-size:24px;font-weight:800;letter-spacing:.03em;font-variant-numeric:tabular-nums}
 .mode{color:var(--cyan);font-size:11px;font-weight:700}
@@ -300,3 +300,27 @@ select{
 
 /* Slider etwas flacher (wirkt auf Zeilenhoehe, nicht auf den Griff) */
 input[type=range]{height:16px}
+
+/* ---------- LISTEN (audio + CW decoder) ---------- */
+.listengrid{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-bottom:4px}
+.listengrid .btn{padding:4px 2px;min-height:27px;font-size:10px}
+.rxmark{position:absolute;top:0;bottom:0;display:none;pointer-events:none;
+  background:rgba(255,212,59,.13);border-left:1px solid rgba(255,212,59,.45);border-right:1px solid rgba(255,212,59,.45)}
+.rxmark i{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed #ffd43b}
+.rxmark.on{display:block}
+.rxbar{display:none;grid-template-columns:auto auto auto minmax(0,1fr) auto;align-items:center;gap:12px;
+  background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px;min-height:22px}
+.rxbar.on{display:grid}
+.rxfreq{font-size:17px;font-weight:800;color:#ffd43b;font-variant-numeric:tabular-nums}
+.rxmode{font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--cyan)}
+.rxstate{font-size:10px;color:var(--muted)}
+.rxstate.warn{color:var(--yellow)}
+.cwtext{font:13px ui-monospace,Consolas,monospace;color:#d8ffe9;white-space:nowrap;overflow:hidden;direction:rtl;text-align:left}
+.cwtext span{direction:ltr;unicode-bidi:bidi-override}
+.cwwpm{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+#sql{padding:2px 10px;min-height:22px;font-size:10px}
+.freqform{display:flex;gap:4px;margin:0}
+.freqform input{width:190px;background:#061116;border:1px solid var(--line);border-radius:4px;color:var(--text);
+  padding:6px 8px;font-size:12px;font-variant-numeric:tabular-nums}
+.freqform input:focus{outline:none;border-color:var(--cyan)}
+.freqform input.bad{border-color:var(--red)}

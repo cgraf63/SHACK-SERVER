@@ -535,6 +535,23 @@ Auf den Fernsteuerungsseiten dient der RSP1B als separates SDR für Spektrum und
 
 **CONNECT / DISCONNECT:** Der RSP1B läuft nur, solange ihn jemand braucht – im Betrieb belegt er einen ganzen Prozessorkern des Raspberry Pi. **DISCONNECT** stoppt ihn auf dem Server (Anzeige oben rechts **STOPPED**), **CONNECT** startet ihn wieder (**CONNECTED**). Zusätzlich schaltet er sich selbst ab: 60 Sekunden nachdem die letzte Seite geschlossen wurde und wenn die SDR-Seite oder eine Fernsteuerungsseite 60 Sekunden im Hintergrund liegt. Ein laufender **FULL SCAN** wird nicht unterbrochen. Beim nächsten Öffnen startet er von selbst.
 
+**Hören (LISTEN):** Die Seite gibt das Empfangs-Audio des SDR im Browser wieder – auf dem PC, Tablet oder Handy, auch über das Internet.
+
+| Taste | Betriebsart | Filter |
+|---|---|---|
+| **LSB / USB** | SSB | 1,8 / 2,4 / 2,8 kHz |
+| **CW** | CW, Ton 600 Hz; das Signal wird zusätzlich als **Text** gelesen (mit WPM) | 250 / 500 Hz / 1 kHz |
+| **FM** | Schmalband-FM für 2 m und 70 cm, mit Rauschsperre (**Squelch** ON/OFF) | 12,5 / 25 kHz |
+| **OFF** | kein Audio | |
+
+- Beim Hören wählt ein **Klick in den Wasserfall** die Empfangsfrequenz, das SDR bleibt stehen. Der gelbe Balken zeigt den Durchlass. Bei CW springt der Klick auf das stärkste Signal in der Nähe.
+- **Mausrad** oder **← →** stimmen fein ab (CW 10 Hz, SSB 50 Hz, FM 6,25 kHz; mit Shift ×10). **Shift+Klick** verschiebt das SDR.
+- **Frequenzeingabe** in der Abstimmleiste: `14.025` oder `438.65` (MHz), `145500` (kHz), auch `7074k` / `438.65M`, dann Enter oder **GO**. Beim Hören ist das die Empfangsfrequenz (liegt sie ausserhalb, rückt das SDR nach), sonst die Mitte des SDR.
+- Die Leiste unter dem Wasserfall zeigt Frequenz, Betriebsart und bei CW den gelesenen Text.
+- Es gibt einen Empfänger für alle Seiten: Hört eine zweite Seite woanders, folgen beide dieser Frequenz.
+- Während auf der SDR-Seite gehört wird, wartet der DX Hunter.
+- Das Audio braucht das SDR-Programm, das bei *Software update* auf dem Pi gebaut wird (SDRplay-API installiert). Ein älteres Programm meldet die Seite; dann einmal *Software update* ausführen.
+
 Die SDR-Seite wird unter *Settings → Optional Modules* eingeschaltet.
 
 # RBN & Memory
