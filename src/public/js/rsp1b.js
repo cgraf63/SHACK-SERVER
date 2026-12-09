@@ -921,7 +921,7 @@ function updateMeters(values, shown, startBin, windowBins) {
 
     meterStep(meterState.power, signal, dt, now);
     meterStep(meterState.snr, Math.max(0, signal - floor), dt, now);
-    showMeter(meterState.power, "power", "powerFill", -130, -30, " dB", now);
+    showMeter(meterState.power, "power", "powerFill", -130, -30, " dBFS", now);
     showMeter(meterState.snr, "snr", "snrFill", 0, 50, " dB", now);
 
     const label = band ? " · RX" : "";
