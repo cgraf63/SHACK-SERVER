@@ -425,6 +425,8 @@ function connectSdr() {
             }
         }
 
+        if (Date.now() < staleUntil) return;
+
         lastValues = values;
         lastDbMax = maxDb;
 
@@ -459,8 +461,50 @@ function clampFreq(hz) {
     return Math.min(MAX_HZ, Math.max(MIN_HZ, Math.round(hz)));
 }
 
+/* the SDR moved by deltaHz: move what is on the screen along (smoothed
+   spectrum, peak hold, waterfall) instead of smearing the old picture */
+let staleUntil = 0;
+
+function shiftDisplay(deltaHz) {
+    if (!deltaHz) return;
+    const shiftArray = (data, empty) => {
+        if (!data) return data;
+        const bins = data.length;
+        const by = Math.round(deltaHz / (fsHz / bins));
+        if (Math.abs(by) >= bins) return null;
+        const out = new Float32Array(bins).fill(empty);
+        for (let i = 0; i < bins; i++) {
+            const j = i + by;
+            if (j >= 0 && j < bins) out[i] = data[j];
+        }
+        return out;
+    };
+    smoothValues = shiftArray(smoothValues, NaN);      // NaN: take the next frame as it is
+    peakData = shiftArray(peakData, -Infinity);
+    lastValues = shiftArray(lastValues, NaN);
+
+    const canvas = $("waterfall");
+    if (canvas && canvas.width) {
+        const context = canvas.getContext("2d");
+        const px = Math.round(-deltaHz / viewSpan() * canvas.width);
+        const copy = document.createElement("canvas");
+        copy.width = canvas.width;
+        copy.height = canvas.height;
+        copy.getContext("2d").drawImage(canvas, 0, 0);
+        context.fillStyle = "#030b0f";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        if (Math.abs(px) < canvas.width) context.drawImage(copy, px, 0);
+    }
+}
+
 function setCenter(hz, send) {
+    const before = centerHz;
     centerHz = clampFreq(hz);
+    if (send && centerHz !== before) {
+        shiftDisplay(centerHz - before);
+        /* frames from the old frequency are still on the way: skip them */
+        staleUntil = Date.now() + 350;
+    }
 
     const half = viewSpan() / 2;
 
@@ -492,8 +536,22 @@ function setCenter(hz, send) {
     }
 }
 
+/* another scale (zoom, sample rate): the old picture no longer fits */
+function clearDisplay() {
+    smoothValues = null;
+    peakData = null;
+    const canvas = $("waterfall");
+    if (canvas && canvas.width) {
+        const context = canvas.getContext("2d");
+        context.fillStyle = "#030b0f";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+    }
+}
+
 function setZoom(value) {
+    const before = zoom;
     zoom = Math.max(1, Math.min(8, Math.round(value)));
+    if (zoom !== before) clearDisplay();
     if ($("zoom")) {
         $("zoom").value = zoom;
         paintRange($("zoom"));
@@ -627,8 +685,9 @@ function drawSpectrum(values) {
             smoothValues = Float32Array.from(values);
         } else {
             for (let i = 0; i < bins; i++) {
-                smoothValues[i] =
-                    smoothValues[i] * 0.92 + values[i] * 0.08;
+                smoothValues[i] = Number.isFinite(smoothValues[i])
+                    ? smoothValues[i] * 0.92 + values[i] * 0.08
+                    : values[i];
             }
         }
     }
@@ -1075,7 +1134,9 @@ document.querySelectorAll("[data-f]").forEach(button => {
             const bwHz = (band.max - band.min) * 1000000;
 
             /* largest zoom that still shows the whole band */
-            zoom = Math.max(1, Math.min(8, Math.floor(fsHz / (bwHz * 1.15))));
+            const newZoom = Math.max(1, Math.min(8, Math.floor(fsHz / (bwHz * 1.15))));
+            if (newZoom !== zoom) clearDisplay();
+            zoom = newZoom;
             if ($("zoom")) {
                 $("zoom").value = zoom;
                 paintRange($("zoom"));
@@ -1111,6 +1172,7 @@ if ($("sample")) {
     $("sample").onchange = () => {
         const rate = Number($("sample").value);
         fsHz = rate;
+        clearDisplay();
         setCenter(centerHz, false);
         log("Sample rate " + (rate / 1000000) + " MS/s");
         sendCommand({ type: "start", sample_rate: rate });
@@ -1279,6 +1341,7 @@ function syncFromServer(center, fs) {
     let changed = false;
     if (typeof fs === "number" && fs > 0 && fs !== fsHz) {
         fsHz = fs;
+        clearDisplay();
         if ($("sample")) $("sample").value = String(fs);
         changed = true;
     }
