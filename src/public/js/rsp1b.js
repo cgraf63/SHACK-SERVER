@@ -830,41 +830,105 @@ function drawSpectrum(values) {
         context.stroke();
     }
 
-    /* Signalanzeige */
-    let maxDb = -Infinity;
+    updateMeters(values, shown, startBin, windowBins);
+}
 
-    for (let i = startBin; i < startBin + windowBins; i++) {
-        if (Number.isFinite(values[i]) && values[i] > maxDb) {
-            maxDb = values[i];
+/* ---------- SIGNAL / SNR meters: robust value, meter ballistics ----------
+   noise floor = median of the smoothed spectrum in the view; signal =
+   strongest bin in the receive pass band (listening) or in the view;
+   fast up (~120 ms), slow down (~1.5 s), peak mark held 1.5 s, the
+   number updated 4 x per second */
+const meterState = {
+    power: { v: null, peak: -Infinity, peakAt: 0, text: 0 },
+    snr: { v: null, peak: -Infinity, peakAt: 0, text: 0 }
+};
+let metersAt = 0;
+
+function rxBand() {
+    const mode = listenMode || rxMode;
+    if (!mode || rxHz === null) return null;
+    if (mode === "cw" || mode === "fm") return [rxHz - rxBw / 2, rxHz + rxBw / 2];
+    const edge = rxBw >= 2800 ? 200 : 300;
+    return mode === "lsb" ? [rxHz - rxBw - edge, rxHz - edge] : [rxHz + edge, rxHz + rxBw + edge];
+}
+
+function meterStep(m, target, dt, now) {
+    if (m.v === null || !Number.isFinite(m.v)) m.v = target;
+    const tau = target > m.v ? 0.12 : 1.5;
+    m.v += (target - m.v) * (1 - Math.exp(-dt / tau));
+    if (target >= m.peak || now - m.peakAt > 1500) {
+        if (target >= m.peak) {
+            m.peak = target;
+            m.peakAt = now;
+        } else {
+            m.peak = Math.max(m.v, m.peak - 12 * dt);      // falls 12 dB/s after the hold
         }
     }
+}
 
-    if ($("power")) {
-        $("power").textContent =
-            (Number.isFinite(maxDb) ? maxDb : 0).toFixed(1) + " dB";
-    }
-
-    if ($("snr")) {
-        let sum = 0;
-        let count = 0;
-
-        for (let i = startBin; i < startBin + windowBins; i++) {
-            if (Number.isFinite(shown[i])) {
-                sum += shown[i];
-                count++;
-            }
+function showMeter(m, id, fillId, low, high, unit, now) {
+    const pct = v => Math.max(0, Math.min(100, (v - low) / (high - low) * 100));
+    const fill = $(fillId);
+    if (fill) {
+        fill.style.width = pct(m.v) + "%";
+        let mark = fill.parentElement.querySelector(".peakmark");
+        if (!mark) {
+            mark = document.createElement("i");
+            mark.className = "peakmark";
+            fill.parentElement.appendChild(mark);
         }
+        mark.style.left = pct(m.peak) + "%";
+    }
+    if ($(id) && now - m.text >= 250) {
+        m.text = now;
+        $(id).textContent = Math.round(m.v) + unit;
+    }
+}
 
-        const mean = count > 0 ? sum / count : 0;
-        const snr = Number.isFinite(maxDb) ? maxDb - mean : 0;
+function updateMeters(values, shown, startBin, windowBins) {
+    const now = performance.now();
+    const dt = metersAt ? Math.min(0.5, (now - metersAt) / 1000) : 0.04;
+    metersAt = now;
 
-        $("snr").textContent = snr.toFixed(1) + " dB";
+    /* noise floor: median (every 4th bin is enough) */
+    const sample = [];
+    for (let i = startBin; i < startBin + windowBins; i += 4) {
+        if (Number.isFinite(shown[i])) sample.push(shown[i]);
+    }
+    if (!sample.length) return;
+    sample.sort((a, b) => a - b);
+    const floor = sample[Math.floor(sample.length / 2)];
 
-        if ($("snrFill")) {
-            $("snrFill").style.width =
-                Math.max(0, Math.min(100, snr * 2)) + "%";
+    /* signal: receive pass band when listening, else the whole view */
+    let from = startBin;
+    let to = startBin + windowBins - 1;
+    const band = rxBand();
+    if (band) {
+        const binHz = fsHz / values.length;
+        const a = Math.floor((band[0] - centerHz) / binHz + values.length / 2);
+        const b = Math.ceil((band[1] - centerHz) / binHz + values.length / 2);
+        if (b >= 0 && a < values.length) {
+            from = Math.max(0, a);
+            to = Math.min(values.length - 1, Math.max(a, b));
         }
     }
+    let signal = -Infinity;
+    for (let i = from; i <= to; i++) {
+        const v = Number.isFinite(shown[i]) ? shown[i] : values[i];
+        if (Number.isFinite(v) && v > signal) signal = v;
+    }
+    if (!Number.isFinite(signal)) return;
+
+    meterStep(meterState.power, signal, dt, now);
+    meterStep(meterState.snr, Math.max(0, signal - floor), dt, now);
+    showMeter(meterState.power, "power", "powerFill", -130, -30, " dB", now);
+    showMeter(meterState.snr, "snr", "snrFill", 0, 50, " dB", now);
+
+    const label = band ? " · RX" : "";
+    const h1 = $("powerTitle");
+    const h2 = $("snrTitle");
+    if (h1) h1.textContent = "SIGNAL" + label;
+    if (h2) h2.textContent = "SNR" + label;
 }
 
 function drawWaterfall(data, bins) {

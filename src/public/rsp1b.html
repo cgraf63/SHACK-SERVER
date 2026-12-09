@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SHACK-SERVER — RSP1B SDR</title>
-<link rel="stylesheet" href="/css/rsp1b.css?v=20261209-3">
+<link rel="stylesheet" href="/css/rsp1b.css?v=20261209-4">
 
 </head>
 <body>
@@ -132,8 +132,8 @@
   <span class="cwwpm" id="cwWpm"></span>
 </div>
 <div class="metrics">
-  <div class="metric"><h4>SIGNAL POWER</h4><div class="bar"><div class="fill" id="powerFill"></div></div><p id="power">-- dBm</p></div>
-  <div class="metric"><h4>SNR</h4><div class="bar"><div class="fill" id="snrFill"></div></div><p id="snr">-- dB</p></div>
+  <div class="metric"><h4 id="powerTitle">SIGNAL</h4><div class="bar meter"><div class="fill" id="powerFill"></div></div><div class="ticks"><span>-130</span><span>-80</span><span>-30 dB</span></div><p id="power">--</p></div>
+  <div class="metric"><h4 id="snrTitle">SNR</h4><div class="bar meter"><div class="fill" id="snrFill"></div></div><div class="ticks"><span>0</span><span>10</span><span>20</span><span>30</span><span>40</span><span>50 dB</span></div><p id="snr">--</p></div>
   <div class="metric"><h4>SDR STATUS</h4><p id="deviceStatus">LOCAL RSP1B</p><p class="help" id="deviceInfo">1 MHz – 1 GHz overview / sweep</p></div>
   <div class="metric"><h4>EVENT LOG</h4><div class="log" id="log"></div></div>
 </div>
@@ -142,7 +142,7 @@
 </div>
 
 <script src="/js/bandplan-data.js?v=20260924-1"></script>
-<script src="/js/rsp1b.js?v=20261209-3"></script>
+<script src="/js/rsp1b.js?v=20261209-4"></script>
 
 <script src="/js/demo-banner.js?v=1"></script>
 <script>

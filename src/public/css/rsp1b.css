@@ -211,3 +211,11 @@ input[type=range]{height:16px}
   padding:6px 8px;font-size:12px;font-variant-numeric:tabular-nums}
 .freqform input:focus{outline:none;border-color:var(--cyan)}
 .freqform input.bad{border-color:var(--red)}
+
+/* ---------- meters (SIGNAL / SNR) ---------- */
+.bar.meter{position:relative;height:12px;
+  background:repeating-linear-gradient(90deg, transparent 0 calc(20% - 1px), rgba(0,229,255,.18) calc(20% - 1px) 20%), #061116}
+.bar.meter .fill{transition:none}
+.bar.meter .peakmark{position:absolute;top:-1px;bottom:-1px;width:2px;margin-left:-1px;background:var(--text);opacity:.8}
+.ticks{display:flex;justify-content:space-between;font-size:8px;color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums}
+.metric p#power,.metric p#snr{font-size:15px;font-weight:700;color:var(--text);margin-top:3px;font-variant-numeric:tabular-nums}
