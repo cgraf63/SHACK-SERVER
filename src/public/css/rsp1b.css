@@ -1,6 +1,6 @@
 :root{
-  --bg:#061016;--panel:#0a1a21;--panel2:#0d232c;--line:#23434d;
-  --text:#d9e9ee;--muted:#718d98;--cyan:#00d9ff;--green:#58e391;
+  --bg:#031016;--panel:#0a1a21;--panel2:#0d232c;--line:rgba(0,229,255,.14);
+  --text:#d8eef5;--muted:#6f8d99;--cyan:#00e5ff;--green:#2ee88c;
   --yellow:#ffc400;--red:#ff5b68
 }
 *{box-sizing:border-box}
@@ -38,15 +38,7 @@ padding:0 15px;background:#08171d;border-bottom:1px solid var(--line)}
 }
 
 /* Discrete button accents */
-.btn:nth-child(4n+1){border-color:#245b58}
-.btn:nth-child(4n+2){border-color:#24516a}
-.btn:nth-child(4n+3){border-color:#236c68}
-.btn:nth-child(4n){border-color:#315b4c}
 
-.btn:nth-child(4n+1):hover{background:#10332f;border-color:#39e6a1;color:#7dffbd}
-.btn:nth-child(4n+2):hover{background:#102d3a;border-color:#25cfff;color:#72e9ff}
-.btn:nth-child(4n+3):hover{background:#103634;border-color:#19e0d0;color:#6dfff4}
-.btn:nth-child(4n):hover{background:#15352d;border-color:#54e890;color:#92ffbd}
 
 .btn.active:nth-child(4n+1){border-color:#39e6a1;color:#72ffb6;background:#123a32}
 .btn.active:nth-child(4n+2){border-color:#25cfff;color:#72e9ff;background:#102f3d}
@@ -90,192 +82,87 @@ pointer-events:none;font-size:10px;color:var(--muted)}
 
 
 /* =========================================================
-   DESIGN UPGRADE — Glow / Glass / Neon-Slider
-   Nur Farben & Effekte, KEINE Layout-Regeln.
+   THEME - like the beacon monitor / DX Hunter: dark petrol,
+   green for what is on, cyan only for lines, no glow effects
    ========================================================= */
 
-:root{
-  --accent2:#b56cff;            /* violetter Zweitakzent */
-  --panel-glass:rgba(10,26,33,.72);
-}
+body{background:var(--bg)}
 
-/* Hintergrund: zwei sanfte Farbrauschen */
-body{
-  background:
-    radial-gradient(1200px 600px at 80% -10%, rgba(181,108,255,.08), transparent 60%),
-    radial-gradient(1000px 500px at 10% 110%, rgba(0,217,255,.07), transparent 60%),
-    var(--bg);
-}
-
-/* Header: Verlauf + Glass */
 header{
-  background:linear-gradient(90deg, rgba(0,217,255,.10), rgba(181,108,255,.08) 55%, #08171d);
-  border-bottom-color:rgba(0,217,255,.18);
-  box-shadow:0 0 24px rgba(0,217,255,.06);
+  background:linear-gradient(160deg, rgba(14,32,42,.92), rgba(7,18,25,.96));
+  border-bottom:1px solid var(--line);
 }
 
-/* Brand: Cyan->Violett-Verlauf mit Glow */
-.brand{
-  background:linear-gradient(90deg,var(--cyan),var(--accent2));
-  -webkit-background-clip:text;background-clip:text;color:transparent;
-  text-shadow:0 0 30px rgba(0,217,255,.30);
+.brand{color:var(--text)}
+
+.sidebar,.metric,.tuningbar,.rxbar{
+  background:linear-gradient(160deg, rgba(14,32,42,.92), rgba(7,18,25,.96));
+  border-color:var(--line);
 }
 
-/* Buttons: Glow statt nur Farbwechsel (ueberschreibt die nth-child-Akzente) */
+.card{border-color:var(--line)}
+.card.live{border-color:rgba(0,229,255,.28)}
+
+.section{border-bottom-color:var(--line)}
+.section h3,.metric h4{color:var(--muted)}
+
+/* buttons: quiet, green when on */
 .btn{
-  border-radius:6px;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
+  color:var(--muted);
+  background:rgba(0,0,0,.25);
+  border:1px solid var(--line);
+  border-radius:8px;
+  font-weight:700;
+  letter-spacing:.06em;
+  transition:color .15s, background .15s, border-color .15s;
 }
-.btn:hover{
-  box-shadow:0 0 14px rgba(0,217,255,.30), inset 0 1px 0 rgba(255,255,255,.05);
-}
+.btn:hover{color:var(--text);border-color:rgba(0,229,255,.35)}
 .btn.active{
-  box-shadow:0 0 14px rgba(0,217,255,.35), inset 0 0 10px rgba(0,217,255,.12);
-}
-/* Violetter Aktions-Button (START SDR) */
-.btn.hot{
-  color:#d9b8ff;
-  border-color:rgba(181,108,255,.45);
-  background:rgba(181,108,255,.08);
-}
-.btn.hot:hover{
-  color:#f2e4ff;
-  border-color:var(--accent2);
-  box-shadow:0 0 16px rgba(181,108,255,.45);
-}
-.btn.hot.active{
-  color:#f2e4ff;
-  border-color:var(--accent2);
-  background:rgba(181,108,255,.18);
-  box-shadow:0 0 18px rgba(181,108,255,.5), inset 0 0 10px rgba(181,108,255,.15);
+  color:var(--green);
+  border-color:rgba(46,232,140,.6);
+  background:rgba(46,232,140,.08);
 }
 
-/* Live-Dot pulsiert */
-.dot.on{animation:dotpulse 2s infinite}
-@keyframes dotpulse{50%{opacity:.45}}
-
-/* Sidebar & Metrics: Glass-Panels */
-.sidebar,.metric,.tuningbar{
-  background:var(--panel-glass);
-  backdrop-filter:blur(8px);
-  box-shadow:0 4px 24px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.04);
+/* CONNECT: the main switch, a green pill as START on the beacon monitor */
+#connect{
+  border-radius:999px;
+  color:var(--green);
+  border-color:rgba(46,232,140,.6);
+  background:rgba(46,232,140,.08);
 }
+#connect:hover{background:rgba(46,232,140,.16)}
 
-/* Frequenzanzeige: Neon */
-.freq{
-  color:var(--cyan);
-  text-shadow:0 0 18px rgba(0,217,255,.5);
-}
-.mode{
-  color:#d9b8ff;
-  text-shadow:0 0 12px rgba(181,108,255,.4);
-}
+.dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
 
-/* Canvas-Rahmen leuchtet im Live-Betrieb (JS setzt .live am Spectrum-Card) */
-.card.live{
-  border-color:rgba(0,217,255,.45);
-  box-shadow:0 0 30px rgba(0,217,255,.14), inset 0 0 40px rgba(0,217,255,.04);
-}
+.freq{color:var(--text)}
+.mode{color:var(--muted)}
 
-/* Metrics: Gradient-Progressbar */
-.fill{
-  background:linear-gradient(90deg,var(--cyan),var(--accent2));
-  box-shadow:0 0 12px rgba(0,217,255,.5);
-  transition:width .2s ease;
-}
+.fill{background:var(--green)}
 
-/* =========================================================
-   NEON SLIDER
-   ========================================================= */
+/* sliders: thin line, green part up to the value */
 input[type=range]{
   --val:50%;
   -webkit-appearance:none;appearance:none;
   height:20px;background:transparent;cursor:pointer;
 }
 input[type=range]::-webkit-slider-runnable-track{
-  height:5px;border-radius:3px;
-  background:
-    linear-gradient(90deg, var(--cyan), var(--accent2) var(--val)) no-repeat,
-    #0d1c26;
+  height:4px;border-radius:2px;
+  background:linear-gradient(var(--green),var(--green)) no-repeat, #0d1f27;
   background-size:var(--val) 100%;
-  box-shadow:inset 0 0 4px rgba(0,0,0,.6), 0 0 8px rgba(0,217,255,.12);
 }
 input[type=range]::-webkit-slider-thumb{
   -webkit-appearance:none;appearance:none;
-  width:15px;height:15px;border-radius:50%;
-  margin-top:-5px;
-  background:radial-gradient(circle at 35% 35%, #eafcff, var(--cyan) 60%);
-  border:1px solid rgba(255,255,255,.5);
-  box-shadow:0 0 10px rgba(0,217,255,.8), 0 0 22px rgba(0,217,255,.35), 0 1px 3px rgba(0,0,0,.6);
-  transition:transform .12s ease, box-shadow .12s ease;
+  width:14px;height:14px;border-radius:50%;margin-top:-5px;
+  background:#d8eef5;border:2px solid var(--green);
 }
-input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.15)}
-input[type=range]:active::-webkit-slider-thumb{
-  transform:scale(1.25);
-  box-shadow:0 0 14px rgba(181,108,255,.9), 0 0 30px rgba(181,108,255,.45);
-}
-input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:#0d1c26}
-input[type=range]::-moz-range-progress{
-  height:5px;border-radius:3px;
-  background:linear-gradient(90deg,var(--cyan),var(--accent2));
-  box-shadow:0 0 8px rgba(0,217,255,.3);
-}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:#0d1f27}
+input[type=range]::-moz-range-progress{height:4px;border-radius:2px;background:var(--green)}
 input[type=range]::-moz-range-thumb{
-  width:15px;height:15px;border-radius:50%;
-  background:radial-gradient(circle at 35% 35%, #eafcff, var(--cyan) 60%);
-  border:1px solid rgba(255,255,255,.5);
-  box-shadow:0 0 10px rgba(0,217,255,.8), 0 0 22px rgba(0,217,255,.35);
+  width:12px;height:12px;border-radius:50%;
+  background:#d8eef5;border:2px solid var(--green);
 }
 
-
-/* =========================================================
-   ACTION COLORS — Steuer-Buttons violett, Band-Buttons pink
-   ========================================================= */
-
-:root{
-  --violet:#b56cff;
-  --pink:#ff4fd8;
-}
-
-/* --- Connect / Freeze / Peak Hold / Full Scan: violett --- */
-#connect,#freeze,#peak,#scan{
-  color:#e3ccff;
-  border-color:rgba(181,108,255,.45) !important;
-  background:rgba(181,108,255,.08) !important;
-}
-#connect:hover,#freeze:hover,#peak:hover,#scan:hover{
-  color:#f4e9ff !important;
-  border-color:var(--violet) !important;
-  background:rgba(181,108,255,.18) !important;
-  box-shadow:0 0 16px rgba(181,108,255,.45) !important;
-}
-#connect.active,#freeze.active,#peak.active,#scan.active{
-  color:#f4e9ff !important;
-  border-color:var(--violet) !important;
-  background:rgba(181,108,255,.22) !important;
-  box-shadow:0 0 18px rgba(181,108,255,.5), inset 0 0 10px rgba(181,108,255,.15) !important;
-}
-
-/* --- Band-Buttons: Neon-Pink (wie qso-log.html Titel #ff4fd8) --- */
-.band{
-  color:#ffd9f5 !important;
-  border-color:rgba(255,79,216,.45) !important;
-  background:rgba(255,79,216,.07) !important;
-}
-.band:hover{
-  color:#fff0fa !important;
-  border-color:var(--pink) !important;
-  background:rgba(255,79,216,.16) !important;
-  box-shadow:0 0 14px rgba(255,79,216,.45), 0 0 28px rgba(255,79,216,.20) !important;
-}
-.band.active{
-  color:#fff0fa !important;
-  border-color:var(--pink) !important;
-  background:rgba(255,79,216,.22) !important;
-  box-shadow:0 0 16px rgba(255,79,216,.55), 0 0 32px rgba(255,79,216,.25), inset 0 0 10px rgba(255,79,216,.15) !important;
-  text-shadow:0 0 10px rgba(255,79,216,.8);
-}
-
+select,input[type=text]{background:#061116;border-color:var(--line);color:var(--text)}
 
 /* =========================================================
    COMPACT SIDEBAR — kein Scroll bei 1920er Hoehe
@@ -305,17 +192,17 @@ input[type=range]{height:16px}
 .listengrid{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-bottom:4px}
 .listengrid .btn{padding:4px 2px;min-height:27px;font-size:10px}
 .rxmark{position:absolute;top:0;bottom:0;display:none;pointer-events:none;
-  background:rgba(255,212,59,.13);border-left:1px solid rgba(255,212,59,.45);border-right:1px solid rgba(255,212,59,.45)}
-.rxmark i{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed #ffd43b}
+  background:rgba(46,232,140,.12);border-left:1px solid rgba(46,232,140,.5);border-right:1px solid rgba(46,232,140,.5)}
+.rxmark i{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed var(--green)}
 .rxmark.on{display:block}
 .rxbar{display:none;grid-template-columns:auto auto auto minmax(0,1fr) auto;align-items:center;gap:12px;
   background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px;min-height:22px}
 .rxbar.on{display:grid}
-.rxfreq{font-size:17px;font-weight:800;color:#ffd43b;font-variant-numeric:tabular-nums}
-.rxmode{font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--cyan)}
+.rxfreq{font-size:17px;font-weight:800;color:var(--green);font-variant-numeric:tabular-nums}
+.rxmode{font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--muted)}
 .rxstate{font-size:10px;color:var(--muted)}
 .rxstate.warn{color:var(--yellow)}
-.cwtext{font:13px ui-monospace,Consolas,monospace;color:#d8ffe9;white-space:nowrap;overflow:hidden;direction:rtl;text-align:left}
+.cwtext{font:13px ui-monospace,Consolas,monospace;color:var(--text);white-space:nowrap;overflow:hidden;direction:rtl;text-align:left}
 .cwtext span{direction:ltr;unicode-bidi:bidi-override}
 .cwwpm{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
 #sql{padding:2px 10px;min-height:22px;font-size:10px}
