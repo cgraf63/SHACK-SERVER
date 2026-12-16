@@ -48,7 +48,8 @@ static int currentLNA = 0;
 /*
  * Audio demodulator (DX Hunter, listening on the SDR page):
  * stdin "demod <offsetHz> <usb|lsb|cw|off> [<loHz> <hiHz>]" (pass band),
- *       "demod <offsetHz> fm <squelch 0|1> <channel bandwidth Hz>",
+ *       "demod <offsetHz> fm <squelch 0|1> <channel bandwidth Hz> [<tone squelch 0.1 Hz>]",
+ *       stderr "ctcss <0.1 Hz>" when the received subtone changes (0 = none),
  * audio on file descriptor 3 (when the server opened it), frames of
  *   uint16 samples, uint32 sample rate (Hz), int16 samples[]
  * Non-blocking: when nobody reads, audio is dropped, the FFT goes on.
@@ -67,6 +68,7 @@ static volatile int demodPending = 0;
 static double demodOffset = 0;
 static int demodMode = 0;
 static double demodLo = 300, demodHi = 2700;
+static int demodTone = 0;
 static int audioFd = -1;
 
 static void audio_write(void)
@@ -511,9 +513,9 @@ static void *stdin_thread(void *arg)
 
             double offset = 0;
             char mode[16] = "";
-            double lo = 300, hi = 2700;
+            double lo = 300, hi = 2700, tone = 0;
 
-            if (sscanf(line + 6, "%lf %15s %lf %lf", &offset, mode, &lo, &hi) >= 2) {
+            if (sscanf(line + 6, "%lf %15s %lf %lf %lf", &offset, mode, &lo, &hi, &tone) >= 2) {
                 int m = strcmp(mode, "usb") == 0 ? 1 : strcmp(mode, "lsb") == 0 ? 2
                       : strcmp(mode, "cw") == 0 ? 3 : strcmp(mode, "fm") == 0 ? 4 : 0;
                 pthread_mutex_lock(&demodMutex);
@@ -523,6 +525,7 @@ static void *stdin_thread(void *arg)
                 demodMode = m;
                 demodLo = lo;
                 demodHi = hi;
+                demodTone = (int)lround(tone);
                 demodPending = tuneOnly ? 2 : 1;
                 pthread_mutex_unlock(&demodMutex);
             }
@@ -558,12 +561,17 @@ static void stream_callback(
         pthread_mutex_lock(&demodMutex);
         if (demodPending == 2 && demod.mode && demod.fs == currentFs) demod_tune(&demod, demodOffset);
         else demod_set(&demod, currentFs, demodOffset, demodMode, demodLo, demodHi);
+        demod.ctWant = demodTone;
         demodPending = 0;
         pthread_mutex_unlock(&demodMutex);
     }
     if (demod.mode && !sweepActive) {
         demod_process(&demod, xi, xq, numSamples);
         audio_write();
+        if (demod.ctChanged) {
+            demod.ctChanged = 0;
+            fprintf(stderr, "ctcss %d\n", demod.ctTone);
+        }
     }
 
     process_samples(
@@ -624,7 +632,7 @@ int main(void)
     if (fcntl(3, F_GETFD) != -1) {
         audioFd = 3;
         fcntl(audioFd, F_SETFL, fcntl(audioFd, F_GETFL) | O_NONBLOCK);
-        fprintf(stderr, "SDR: audio demodulator v3 (usb lsb cw fm, pass band, squelch) on fd 3\n");
+        fprintf(stderr, "SDR: audio demodulator v4 (usb lsb cw fm, pass band, squelch, ctcss) on fd 3\n");
     }
 
     /*

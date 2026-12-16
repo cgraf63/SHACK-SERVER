@@ -548,6 +548,13 @@ On the remote pages the RSP1B serves as a separate SDR for the transceiver's spe
 - **Mouse wheel** or **← →** fine-tune (CW 10 Hz, SSB 50 Hz, FM 6.25 kHz; with Shift ×10). **Shift+click** moves the SDR.
 - **Frequency entry** in the tuning bar: `14.025` or `438.65` (MHz), `145500` (kHz), also `7074k` / `438.65M`, then Enter or **GO**. While listening it is the receive frequency (the SDR follows when it lies outside), otherwise the SDR centre.
 - The bar below the waterfall shows frequency, mode and, in CW, the decoded text.
+- **Repeaters (FM)**: the subtone (CTCSS) is filtered out of the audio and detected. The RX bar shows e.g. "CTCSS 88.5 Hz"; dimmed means "last heard". **Tone squelch** opens the audio only with the chosen subtone.
+- **REPEATER**: your own repeater list on the Pi (`data/repeaters.json`, also in the backup).
+  - **IMPORT CSV**: a CHIRP export or a table with frequency, offset or input, and subtone. Digital repeaters (DMR, D-STAR …) are skipped.
+  - **SAVE**: stores the frequency you listen to with the detected subtone. The offset is set by band (2 m −0.6 MHz, 70 cm −7.6 MHz).
+  - **INPUT**: listens on the repeater input, i.e. the station directly; click again = back to the output.
+  - **DELETE**: click twice.
+  - SHACK-SERVER ships no repeater data.
 - There is one receiver for all pages: when a second page listens elsewhere, both follow that frequency.
 - While the SDR page listens, the DX Hunter waits.
 - Audio needs the SDR program built on the Pi by *Software update* (SDRplay API installed). The page says when an older program is running; then run *Software update* once.

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SHACK-SERVER — RSP1B SDR</title>
-<link rel="stylesheet" href="/css/rsp1b.css?v=20261209-4">
+<link rel="stylesheet" href="/css/rsp1b.css?v=20261216-1">
 
 </head>
 <body>
@@ -74,9 +74,23 @@
 </div>
 <div class="row"><span class="label">Filter</span><select id="filter"></select></div>
 <div class="row" id="sqlRow" style="display:none"><span class="label">Squelch (FM)</span><button class="btn active" id="sql">ON</button></div>
+<div class="row" id="toneRow" style="display:none"><span class="label">Tone squelch</span><select id="toneSq"><option value="0">OFF</option></select></div>
 <div class="row"><span class="label">Volume</span><span class="value" id="volValue">70 %</span></div>
 <input id="vol" type="range" min="0" max="100" value="70">
 <p class="help">While listening: click in the waterfall = receive there (the SDR stays put), mouse wheel or ← → = fine tuning (Shift ×10), Shift+click = move the SDR there. CW is decoded as text. FM: 2 m / 70 cm, 12.5 kHz raster.</p>
+</div>
+
+<div class="section">
+<h3>REPEATER</h3>
+<select id="rptList"><option value="">– repeater list –</option></select>
+<div class="rptbtns">
+  <button class="btn" id="rptInput" title="Listen on the repeater input (the station directly, without the repeater)">INPUT</button>
+  <button class="btn" id="rptDelete">DELETE</button>
+  <button class="btn" id="rptImport" title="CSV: CHIRP export or a table with frequency / offset / tone">IMPORT CSV</button>
+</div>
+<input type="file" id="rptFile" accept=".csv,text/csv" hidden>
+<div class="rptsave"><input id="rptName" type="text" maxlength="40" placeholder="Name / call" autocomplete="off"><button class="btn" id="rptSave" title="Save the receive frequency with the received subtone">SAVE</button></div>
+<p class="help" id="rptMsg">FM: choose a repeater or save the one you listen to – the subtone is detected.</p>
 </div>
 
 <div class="section">
@@ -127,6 +141,7 @@
 <div class="rxbar" id="rxbar">
   <span class="rxfreq" id="rxFreq">RX –</span>
   <span class="rxmode" id="rxMode"></span>
+  <span class="rxtone" id="rxTone"></span>
   <span class="rxstate" id="rxState"></span>
   <span class="cwtext" id="cwText"></span>
   <span class="cwwpm" id="cwWpm"></span>
@@ -142,7 +157,7 @@
 </div>
 
 <script src="/js/bandplan-data.js?v=20260924-1"></script>
-<script src="/js/rsp1b.js?v=20261209-4"></script>
+<script src="/js/rsp1b.js?v=20261216-1"></script>
 
 <script src="/js/demo-banner.js?v=1"></script>
 <script>

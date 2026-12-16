@@ -548,6 +548,13 @@ Auf den Fernsteuerungsseiten dient der RSP1B als separates SDR für Spektrum und
 - **Mausrad** oder **← →** stimmen fein ab (CW 10 Hz, SSB 50 Hz, FM 6,25 kHz; mit Shift ×10). **Shift+Klick** verschiebt das SDR.
 - **Frequenzeingabe** in der Abstimmleiste: `14.025` oder `438.65` (MHz), `145500` (kHz), auch `7074k` / `438.65M`, dann Enter oder **GO**. Beim Hören ist das die Empfangsfrequenz (liegt sie ausserhalb, rückt das SDR nach), sonst die Mitte des SDR.
 - Die Leiste unter dem Wasserfall zeigt Frequenz, Betriebsart und bei CW den gelesenen Text.
+- **Relais (FM)**: Der Subton (CTCSS) ist aus dem Audio gefiltert und wird erkannt. Die RX-Leiste zeigt z. B. „CTCSS 88.5 Hz“; gedimmt heisst „zuletzt gehört“. **Tone squelch** öffnet das Audio nur beim gewählten Subton.
+- **REPEATER**: eigene Relaisliste auf dem Pi (`data/repeaters.json`, auch im Backup).
+  - **IMPORT CSV**: CHIRP-Export oder eine Tabelle mit Frequenz, Ablage bzw. Eingabe und Subton. Digitale Relais (DMR, D-STAR …) werden übersprungen.
+  - **SAVE**: speichert die gehörte Frequenz mit dem erkannten Subton. Die Ablage wird nach Band gesetzt (2 m −0,6 MHz, 70 cm −7,6 MHz).
+  - **INPUT**: hört die Relaiseingabe, also die Station direkt; nochmals klicken = zurück zur Ausgabe.
+  - **DELETE**: zweimal klicken.
+  - SHACK-SERVER liefert keine Relaisdaten mit.
 - Es gibt einen Empfänger für alle Seiten: Hört eine zweite Seite woanders, folgen beide dieser Frequenz.
 - Während auf der SDR-Seite gehört wird, wartet der DX Hunter.
 - Das Audio braucht das SDR-Programm, das bei *Software update* auf dem Pi gebaut wird (SDRplay-API installiert). Ein älteres Programm meldet die Seite; dann einmal *Software update* ausführen.

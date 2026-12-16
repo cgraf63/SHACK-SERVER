@@ -21,6 +21,10 @@
  * discriminator (phase difference), audio low pass 3.5 kHz,
  * decimation 2 (-> ~20 kHz), de-emphasis 750 us, noise squelch (the
  * discriminator noise above the voice: high without a carrier).
+ * Repeaters: high pass 300 Hz (the subtone 67-254 Hz is not heard),
+ * CTCSS detection (6th order low pass 270 Hz, ~1 kHz, Goertzel over the
+ * 50 standard tones, 0.6 s window, every 0.1 s) and tone squelch (audio
+ * only while the wanted tone is there).
  *
  * No allocation in the sample path. Not thread safe: demod_set() and
  * demod_process() are called with the config mutex held.
@@ -37,6 +41,37 @@
 #define DSP_AUDIO_RATE 16000.0
 #define DSP_OUT_MAX 4096
 #define DSP_N4 63
+#define DSP_CT_N 1200                /* CTCSS ring, 0.6 s at up to 2 kHz */
+
+static const double CTCSS_TONES[] = {
+    67.0, 69.3, 71.9, 74.4, 77.0, 79.7, 82.5, 85.4, 88.5, 91.5, 94.8, 97.4,
+    100.0, 103.5, 107.2, 110.9, 114.8, 118.8, 123.0, 127.3, 131.8, 136.5,
+    141.3, 146.2, 151.4, 156.7, 159.8, 162.2, 165.5, 167.9, 171.3, 173.8,
+    177.3, 179.9, 183.5, 186.2, 189.9, 192.8, 196.6, 199.5, 203.5, 206.5,
+    210.7, 218.1, 225.7, 229.1, 233.6, 241.8, 250.3, 254.1
+};
+#define CTCSS_COUNT ((int)(sizeof(CTCSS_TONES) / sizeof(CTCSS_TONES[0])))
+
+/* biquad (direct form I) */
+typedef struct { double b0, b1, b2, a1, a2, x1, x2, y1, y2; } Biquad;
+
+static void biquad_set(Biquad *q, double fc, double fs, double qf, int high)
+{
+    double w = 2 * M_PI * fc / fs, c = cos(w), al = sin(w) / (2 * qf), a0 = 1 + al;
+    memset(q, 0, sizeof(*q));
+    if (high) { q->b0 = (1 + c) / 2 / a0; q->b1 = -(1 + c) / a0; }
+    else { q->b0 = (1 - c) / 2 / a0; q->b1 = (1 - c) / a0; }
+    q->b2 = q->b0;
+    q->a1 = -2 * c / a0;
+    q->a2 = (1 - al) / a0;
+}
+
+static double biquad(Biquad *q, double x)
+{
+    double y = q->b0 * x + q->b1 * q->x1 + q->b2 * q->x2 - q->a1 * q->y1 - q->a2 * q->y2;
+    q->x2 = q->x1; q->x1 = x; q->y2 = q->y1; q->y1 = y;
+    return y;
+}
 
 typedef struct {
     int mode;                   /* 0 off, 1 USB, 2 LSB, 3 CW (= USB, narrow), 4 FM */
@@ -77,6 +112,16 @@ typedef struct {
     double deemph, deemphA;
     double sqNoise;
     int squelch;                /* 0 open, 1 noise squelch on */
+    Biquad hpf[2];              /* 300 Hz, 4th order: no subtone in the audio */
+    Biquad ctLp[3];             /* 270 Hz, 6th order: CTCSS band */
+    int ctDec, ctDecN;
+    double ctRate;
+    double ctBuf[DSP_CT_N];
+    int ctLen, ctPos, ctHop;
+    int ctTone;                 /* detected tone, 0.1 Hz (0 = none) */
+    int ctCandidate, ctSeen, ctMiss;
+    int ctChanged;              /* set when ctTone changed (the caller reports it) */
+    int ctWant;                 /* tone squelch: wanted tone, 0.1 Hz (0 = off) */
     int sqOpen;
     double fade;
 
@@ -179,7 +224,76 @@ static void demod_set(Demod *d, double fs, double offset, int mode, double lo, d
         for (int n = 0; n < DSP_N4; n++) d->h4[n] /= sum;
         d->deemphA = 1.0 - exp(-1.0 / (d->outRate * 750e-6));
         d->sqNoise = 10;
+
+        /* Butterworth Q values: 4th order 0.541 / 1.307, 6th 0.518 / 0.707 / 1.932 */
+        biquad_set(&d->hpf[0], 300, d->outRate, 0.5412, 1);
+        biquad_set(&d->hpf[1], 300, d->outRate, 1.3066, 1);
+        biquad_set(&d->ctLp[0], 270, d->outRate, 0.5176, 0);
+        biquad_set(&d->ctLp[1], 270, d->outRate, 0.7071, 0);
+        biquad_set(&d->ctLp[2], 270, d->outRate, 1.9319, 0);
+        d->ctDecN = (int)lround(d->outRate / 1000.0);
+        if (d->ctDecN < 1) d->ctDecN = 1;
+        d->ctRate = d->outRate / d->ctDecN;
+        d->ctLen = (int)lround(d->ctRate * 0.6);
+        if (d->ctLen > DSP_CT_N) d->ctLen = DSP_CT_N;
     }
+}
+
+/* CTCSS: which standard tone is in the ring (0.1 Hz, 0 = none) */
+static int ctcss_detect(Demod *d)
+{
+    int n = d->ctLen;
+    double energy = 0;
+    for (int i = 0; i < n; i++) energy += d->ctBuf[i] * d->ctBuf[i];
+    if (energy <= 1e-12) return 0;
+    double best = 0, second = 0;
+    int bestI = -1;
+    for (int t = 0; t < CTCSS_COUNT; t++) {
+        double w = 2 * M_PI * CTCSS_TONES[t] / d->ctRate, coef = 2 * cos(w), s1 = 0, s2 = 0;
+        /* oldest sample first */
+        for (int i = 0; i < n; i++) {
+            double s0 = d->ctBuf[(d->ctPos + i) % n] + coef * s1 - s2;
+            s2 = s1;
+            s1 = s0;
+        }
+        double p = s1 * s1 + s2 * s2 - coef * s1 * s2;
+        if (p > best) { second = best; best = p; bestI = t; }
+        else if (p > second) second = p;
+    }
+    /* share of the band energy in the best tone (1 = a pure tone) */
+    double share = best / (energy * n / 2.0);
+    if (bestI < 0 || share < 0.4 || best < second * 4) return 0;
+    return (int)lround(CTCSS_TONES[bestI] * 10);
+}
+
+static void ctcss_feed(Demod *d, double a)
+{
+    double x = a;
+    for (int i = 0; i < 3; i++) x = biquad(&d->ctLp[i], x);
+    if (++d->ctDec < d->ctDecN) return;
+    d->ctDec = 0;
+    d->ctBuf[d->ctPos] = x;
+    d->ctPos = (d->ctPos + 1) % d->ctLen;
+    if (++d->ctHop < (int)(d->ctRate / 10)) return;
+    d->ctHop = 0;
+
+    int tone = d->sqOpen ? ctcss_detect(d) : 0;
+    /* stable: the same tone twice in a row, gone after 3 misses */
+    if (tone && tone == d->ctCandidate) d->ctSeen++;
+    else { d->ctCandidate = tone; d->ctSeen = tone ? 1 : 0; }
+    if (tone && d->ctSeen >= 2 && tone != d->ctTone) {
+        d->ctTone = tone;
+        d->ctMiss = 0;
+        d->ctChanged = 1;
+    }
+    else if (d->ctTone && tone != d->ctTone) {
+        if (++d->ctMiss >= 3) {
+            d->ctTone = 0;
+            d->ctMiss = 0;
+            d->ctChanged = 1;
+        }
+    }
+    else d->ctMiss = 0;
 }
 
 /* FM: one complex sample at 2 x outRate -> audio at outRate */
@@ -208,12 +322,16 @@ static void demod_fm(Demod *d, double re, double im)
     const double *b = d->b4 + d->p4;
     for (int n = 0; n < DSP_N4; n++) y += b[n] * d->h4[n];
 
+    ctcss_feed(d, y);
+
     /* de-emphasis 750 us (1 pole), then the level: 3 kHz deviation at 1 kHz ~ 0.35 */
     d->deemph += (y - d->deemph) * d->deemphA;
     double v = d->deemph * 2.6;
+    v = biquad(&d->hpf[1], biquad(&d->hpf[0], v));      /* no subtone */
 
-    /* squelch: fade in / out over ~10 ms (no click) */
-    double target = (!d->squelch || d->sqOpen) ? 1.0 : 0.0;
+    /* squelch (noise, tone): fade in / out over ~10 ms (no click) */
+    int open = (!d->squelch || d->sqOpen) && (!d->ctWant || d->ctTone == d->ctWant);
+    double target = open ? 1.0 : 0.0;
     d->fade += (target - d->fade) * (5.0 / d->outRate * 20.0);
     v *= d->fade;
     if (v > 1) v = 1;

@@ -70,6 +70,13 @@ let rxState = "off";
 let cwFilterOk = true;
 let fmOk = true;
 let squelch = true;
+let toneSq = 0;                 // FM tone squelch, Hz (0 = off)
+let ctcssHeard = null;          // last subtone heard on this frequency, Hz
+let ctcssLive = false;          // ... right now
+let ctcssCapable = true;
+let repeaters = [];
+let rptSelected = null;         // id
+let rptOnInput = false;
 let rxSentAt = 0;
 let rxTimer = null;
 
@@ -132,7 +139,7 @@ function fillFilters(mode, bw) {
 function sendListen() {
     if (!listenMode || rxHz === null) return;
     rxSentAt = Date.now();
-    sendCommand({ type: "listen", freq: Math.round(rxHz), mode: listenMode, bw: rxBw, squelch });
+    sendCommand({ type: "listen", freq: Math.round(rxHz), mode: listenMode, bw: rxBw, squelch, tone: listenMode === "fm" ? toneSq : 0 });
 }
 
 /* a new receive frequency (click, wheel, keys) - sent at most every 40 ms */
@@ -319,6 +326,7 @@ function handleInfo(message) {
     }
 
     if (message.type === "listen") handleListen(message);
+    if (message.type === "repeaters" || message.type === "repeater_result") handleRepeaterMessage(message);
     if (message.type === "cw") handleCw(message);
 
     if ((message.type === "sdr-status" || message.type === "listen") && typeof message.fsHz === "number") {
@@ -365,6 +373,7 @@ function connectSdr() {
         sdrRunning = false;
         setStatus(true);
         log("SHACK-SERVER SDR connected");
+        sendCommand({ type: "repeaters_get" });
     };
 
     sdrSocket.onmessage = event => {
@@ -1290,6 +1299,7 @@ function markListenButtons() {
             : "RSP1B · LIVE WATERFALL · CLICK TO TUNE SDR";
     }
     if ($("sqlRow")) $("sqlRow").style.display = listenMode === "fm" ? "" : "none";
+    if ($("toneRow")) $("toneRow").style.display = listenMode === "fm" ? "" : "none";
     if ($("sql")) {
         $("sql").textContent = squelch ? "ON" : "OFF";
         $("sql").classList.toggle("active", squelch);
@@ -1301,6 +1311,13 @@ function handleListen(message) {
     cwFilterOk = message.cwFilter !== false;
     fmOk = message.fm !== false;
     if (typeof message.squelch === "boolean") squelch = message.squelch;
+    ctcssHeard = typeof message.ctcss === "number" ? message.ctcss : null;
+    ctcssLive = !!message.ctcssLive;
+    ctcssCapable = message.ctcssCapable !== false;
+    if (typeof message.tone === "number" && Date.now() - rxSentAt > 400) {
+        toneSq = message.tone;
+        if ($("toneSq")) $("toneSq").value = String(toneSq);
+    }
     if (message.on && typeof message.freq === "number") {
         /* our own fast tuning: do not jump back to an older echo */
         if (Date.now() - rxSentAt > 400) {
@@ -1343,6 +1360,15 @@ function showRx() {
     bar.classList.toggle("on", !!visible);
     if (!visible) return;
     $("rxFreq").textContent = "RX " + formatFrequency(rxHz);
+    const fm = (listenMode || rxMode) === "fm";
+    const match = fm ? repeaterAt(rxHz) : null;
+    const parts = [];
+    if (match) parts.push((match.input ? "INPUT " : "") + match.repeater.name);
+    if (fm && ctcssHeard) parts.push("CTCSS " + ctcssHeard.toFixed(1) + " Hz");
+    if (fm && toneSq) parts.push("TSQ " + toneSq.toFixed(1));
+    $("rxTone").textContent = parts.join(" · ");
+    $("rxTone").classList.toggle("dim", !ctcssLive);
+    $("rxTone").title = ctcssHeard ? (ctcssLive ? "Subtone received now" : "Subtone last received on this frequency") : "";
     const mode = (listenMode || rxMode || "").toUpperCase();
     $("rxMode").textContent = mode + " · " + (FILTERS[listenMode || rxMode] || []).reduce((label, f) => f[0] === rxBw ? f[1] : label, rxBw + " Hz");
     const state = $("rxState");
@@ -1354,6 +1380,8 @@ function showRx() {
     else if (!sdrRunning) { text = "SDR stopped – CONNECT"; warn = true; }
     else if (audioCtx && audioCtx.state !== "running") { text = "click LISTEN again to allow audio"; warn = true; }
     else if (rxState === "no-fm") { text = "FM needs the new SDR program – run Settings → Software update"; warn = true; }
+    else if (listenMode === "fm" && toneSq && !ctcssCapable) { text = "tone squelch needs the new SDR program – Software update"; warn = true; }
+    else if (listenMode === "fm" && toneSq) text = "♪ audio · tone squelch " + toneSq.toFixed(1) + " Hz";
     else if (listenMode === "fm" && squelch) text = "♪ audio · squelch on";
     else if (listenMode === "cw" && !cwFilterOk) { text = "CW with the SSB filter – Software update for the narrow CW filter"; warn = true; }
     else text = "♪ audio";
@@ -1430,6 +1458,93 @@ if ($("filter")) {
     };
 }
 
+/* receive there; outside the view (or near the edge): move the SDR,
+   the receiver a bit beside the middle (DC spike of the RSP1B) */
+function gotoRx(hz) {
+    const half = viewSpan() / 2;
+    if (Math.abs(hz - centerHz) > half * 0.9) {
+        setCenter(hz - Math.min(viewSpan() / 8, 100000), true);
+    }
+    tuneRx(hz, true);
+}
+
+/* ---------- repeaters (FM): list on the Pi, tone squelch, input ---------- */
+const CTCSS = [67.0, 69.3, 71.9, 74.4, 77.0, 79.7, 82.5, 85.4, 88.5, 91.5, 94.8, 97.4,
+    100.0, 103.5, 107.2, 110.9, 114.8, 118.8, 123.0, 127.3, 131.8, 136.5, 141.3, 146.2,
+    151.4, 156.7, 159.8, 162.2, 165.5, 167.9, 171.3, 173.8, 177.3, 179.9, 183.5, 186.2,
+    189.9, 192.8, 196.6, 199.5, 203.5, 206.5, 210.7, 218.1, 225.7, 229.1, 233.6, 241.8,
+    250.3, 254.1];
+
+function repeaterAt(hz) {
+    if (hz === null) return null;
+    for (const repeater of repeaters) {
+        if (Math.abs(repeater.out - hz) < 1000) return { repeater, input: false };
+    }
+    for (const repeater of repeaters) {
+        if (repeater.shift && Math.abs(repeater.out + repeater.shift - hz) < 1000) return { repeater, input: true };
+    }
+    return null;
+}
+
+function repeaterLabel(r) {
+    const shift = r.shift ? (r.shift > 0 ? " +" : " ") + (r.shift / 1e6).toFixed(r.shift % 1e5 ? 2 : 1) : "";
+    return (r.out / 1e6).toFixed(4) + "  " + r.name + (r.tone ? "  " + r.tone.toFixed(1) : "") + shift;
+}
+
+function renderRepeaters() {
+    const select = $("rptList");
+    if (!select) return;
+    select.innerHTML = '<option value="">– repeater list (' + repeaters.length + ') –</option>'
+        + repeaters.map(r => `<option value="${r.id}"></option>`).join("");
+    /* text by textContent: names come from imported files */
+    repeaters.forEach((r, i) => {
+        const option = select.options[i + 1];
+        option.textContent = repeaterLabel(r);
+        if (r.note) option.title = r.note;
+    });
+    select.value = rptSelected && repeaters.some(r => r.id === rptSelected) ? rptSelected : "";
+    if (!select.value) rptSelected = null;
+    $("rptInput").classList.toggle("active", rptOnInput);
+}
+
+function rptMessage(text, ok) {
+    const box = $("rptMsg");
+    if (!box) return;
+    box.textContent = text;
+    box.className = "help " + (ok === true ? "ok" : ok === false ? "bad" : "");
+}
+
+function tuneRepeater(repeater, input) {
+    if (!repeater) return;
+    rptSelected = repeater.id;
+    rptOnInput = !!input && !!repeater.shift;
+    if (listenMode !== "fm") startListen("fm");
+    /* tone squelch on: follow the repeater's tone */
+    if (toneSq && repeater.tone) {
+        toneSq = repeater.tone;
+        $("toneSq").value = String(toneSq);
+    }
+    gotoRx(rptOnInput ? repeater.out + repeater.shift : repeater.out);
+    renderRepeaters();
+    showRx();
+    log("Repeater " + repeater.name + (rptOnInput ? " (input) " : " ") + formatFrequency(rxHz));
+}
+
+function handleRepeaterMessage(message) {
+    if (message.type === "repeaters") {
+        repeaters = Array.isArray(message.list) ? message.list : [];
+        renderRepeaters();
+        showRx();
+    }
+    if (message.type === "repeater_result") {
+        rptMessage(message.text || "", !!message.ok);
+        if (message.ok && message.id) {
+            rptSelected = message.id;
+            renderRepeaters();
+        }
+    }
+}
+
 /* frequency entry: "14.025" MHz, "145500" kHz, "7074k", "438.65M", "14025000" Hz */
 function parseFrequency(text) {
     const match = /^\s*([\d]+(?:[.,]\d*)?)\s*(hz|k|khz|m|mhz)?\s*$/i.exec(text || "");
@@ -1458,13 +1573,7 @@ if ($("freqForm")) {
         }
         input.blur();
         if (listenMode) {
-            /* outside the view (or near the edge): move the SDR, the receiver
-               a bit beside the middle (DC spike of the RSP1B) */
-            const half = viewSpan() / 2;
-            if (Math.abs(hz - centerHz) > half * 0.9) {
-                setCenter(hz - Math.min(viewSpan() / 8, 100000), true);
-            }
-            tuneRx(hz, true);
+            gotoRx(hz);
             log("RX " + formatFrequency(rxHz));
         } else {
             setCenter(hz, true);
@@ -1475,6 +1584,95 @@ if ($("freqForm")) {
 }
 
 if ($("vol")) $("vol").oninput = setVolume;
+
+if ($("toneSq")) {
+    $("toneSq").innerHTML = '<option value="0">OFF</option>'
+        + CTCSS.map(t => `<option value="${t}">${t.toFixed(1)} Hz</option>`).join("");
+    $("toneSq").onchange = () => {
+        toneSq = Number($("toneSq").value) || 0;
+        sendListen();
+        showRx();
+    };
+}
+
+if ($("rptList")) {
+    $("rptList").onchange = () => {
+        const repeater = repeaters.find(r => r.id === $("rptList").value);
+        if (repeater) tuneRepeater(repeater, false);
+        else rptSelected = null;
+    };
+    $("rptInput").onclick = () => {
+        const repeater = repeaters.find(r => r.id === rptSelected);
+        if (!repeater) {
+            rptMessage("Choose a repeater first", false);
+            return;
+        }
+        if (!repeater.shift) {
+            rptMessage("This repeater has no shift (simplex)", false);
+            return;
+        }
+        tuneRepeater(repeater, !rptOnInput);
+    };
+    $("rptDelete").onclick = () => {
+        const repeater = repeaters.find(r => r.id === rptSelected);
+        if (!repeater) {
+            rptMessage("Choose a repeater first", false);
+            return;
+        }
+        /* two clicks instead of a browser dialog */
+        const button = $("rptDelete");
+        if (button.dataset.armed !== repeater.id) {
+            button.dataset.armed = repeater.id;
+            button.textContent = "SURE?";
+            setTimeout(() => {
+                button.dataset.armed = "";
+                button.textContent = "DELETE";
+            }, 3000);
+            return;
+        }
+        button.dataset.armed = "";
+        button.textContent = "DELETE";
+        rptSelected = null;
+        sendCommand({ type: "repeater_delete", id: repeater.id });
+    };
+    $("rptSave").onclick = () => {
+        if (rxHz === null || !listenMode) {
+            rptMessage("Listen (FM) on the repeater output first", false);
+            return;
+        }
+        const match = repeaterAt(rxHz);
+        const existing = match && !match.input ? match.repeater : null;
+        const name = $("rptName").value.trim() || (existing ? existing.name : "");
+        sendCommand({
+            type: "repeater_save",
+            repeater: {
+                id: existing ? existing.id : undefined,
+                name,
+                out: rxHz,
+                shift: existing ? existing.shift : undefined,
+                tone: ctcssHeard || toneSq || (existing ? existing.tone : null),
+                note: existing ? existing.note : ""
+            }
+        });
+        $("rptName").value = "";
+    };
+    $("rptImport").onclick = () => $("rptFile").click();
+    $("rptFile").onchange = () => {
+        const file = $("rptFile").files[0];
+        $("rptFile").value = "";
+        if (!file) return;
+        if (file.size > 2000000) {
+            rptMessage("File too large (max. 2 MB)", false);
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+            rptMessage("Importing " + file.name + " …");
+            sendCommand({ type: "repeaters_import", csv: String(reader.result || "") });
+        };
+        reader.readAsText(file);
+    };
+}
 
 if ($("sql")) {
     $("sql").onclick = () => {

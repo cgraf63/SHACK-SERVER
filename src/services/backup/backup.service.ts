@@ -308,6 +308,7 @@ class BackupService {
             for (const [source, target] of [
                 [path.join(DATA_DIR, "settings.json"), "settings.json"],
                 [path.join(DATA_DIR, "radios.json"), "radios.json"],
+                [path.join(DATA_DIR, "repeaters.json"), "repeaters.json"],
                 [path.join(ROOT, ".env"), "env"]
             ] as const) {
                 if (fs.existsSync(source)) {
@@ -321,7 +322,7 @@ class BackupService {
                 "",
                 "Restore:",
                 "  pm2 stop shack-server",
-                "  cp shack-server.db settings.json radios.json ~/SHACK-SERVER/data/",
+                "  cp shack-server.db settings.json radios.json repeaters.json ~/SHACK-SERVER/data/   (repeaters.json if there)",
                 "  rm -f ~/SHACK-SERVER/data/shack-server.db-wal ~/SHACK-SERVER/data/shack-server.db-shm",
                 "  cp env ~/SHACK-SERVER/.env      (if contained)",
                 "  pm2 start shack-server",

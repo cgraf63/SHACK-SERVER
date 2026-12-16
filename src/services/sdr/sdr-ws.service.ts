@@ -5,6 +5,7 @@ import type { Readable, Writable } from "node:stream";
 import { sdrAvailable } from "../system/capabilities.js";
 import { SDR_BINARY } from "./sdr-binary.js";
 import { CwDecoder } from "../cw/cw-decoder.js";
+import { listRepeaters, saveRepeater, deleteRepeater, importRepeatersCsv, defaultShift } from "./repeaters.js";
 
 const clients = new Set<WebSocket>();
 
@@ -167,6 +168,7 @@ interface ListenState {
     mode: ListenMode;
     bw: number;                 // Hz: SSB 1800 / 2400 / 2800, CW 250 / 500 / 1000, FM 12500 / 25000
     squelch: boolean;           // FM
+    tone: number;               // FM tone squelch: wanted CTCSS, Hz (0 = off)
 }
 
 const CW_PITCH = 600;
@@ -176,6 +178,8 @@ const MAX_BUFFERED = 256 * 1024;
 let listen: ListenState | null = null;
 const listeners = new Set<WebSocket>();
 let listenState: "ok" | "outside" | "no-audio" | "no-fm" | "starting" = "starting";
+let ctcssHeard: number | null = null;  // last subtone received on this frequency, Hz
+let ctcssLive = false;                  // ... and it is there right now
 let listenUnsub: (() => void) | null = null;
 let pcmChunks: Buffer[] = [];
 let pcmSamples = 0;
@@ -216,7 +220,8 @@ function applyListen(): void {
             sendListenStatus();
             return;
         }
-        sdrCommand(`demod ${Math.round(offset)} fm ${listen.squelch ? 1 : 0} ${listen.bw >= 20000 ? 25000 : 12500}`);
+        const tone = demodVersion >= 4 && listen.tone > 0 ? Math.round(listen.tone * 10) : 0;
+        sdrCommand(`demod ${Math.round(offset)} fm ${listen.squelch ? 1 : 0} ${listen.bw >= 20000 ? 25000 : 12500} ${tone}`);
         listenState = "ok";
         sendListenStatus();
         return;
@@ -236,6 +241,10 @@ function listenStatus(): object {
         mode: listen?.mode ?? null,
         bw: listen?.bw ?? null,
         squelch: listen?.squelch ?? true,
+        tone: listen?.tone ?? 0,
+        ctcss: listen?.mode === "fm" ? ctcssHeard : null,
+        ctcssLive: listen?.mode === "fm" && ctcssLive,
+        ctcssCapable: demodVersion >= 4,
         state: listen ? listenState : "off",
         listening: listeners.size,
         cwFilter: demodVersion >= 2,
@@ -284,18 +293,24 @@ function onListenAudio(pcm: Buffer, rate: number): void {
     }
 }
 
-function setListen(socket: WebSocket, command: { freq?: unknown; mode?: unknown; bw?: unknown; squelch?: unknown }): void {
+function setListen(socket: WebSocket, command: { freq?: unknown; mode?: unknown; bw?: unknown; squelch?: unknown; tone?: unknown }): void {
     const mode = String(command.mode ?? "").toLowerCase();
     const hz = Number(command.freq);
     if (!["usb", "lsb", "cw", "fm"].includes(mode) || !Number.isFinite(hz) || hz < 1e6 || hz > 2e9) return;
     const bw = Number(command.bw);
     const changedMode = listen?.mode !== mode;
+    const previousHz = listen?.hz ?? 0;
     listen = {
         hz: Math.round(hz),
         mode: mode as ListenMode,
         bw: Number.isFinite(bw) && bw > 0 ? bw : (mode === "cw" ? 500 : mode === "fm" ? 12500 : 2400),
-        squelch: command.squelch !== false
+        squelch: command.squelch !== false,
+        tone: Number.isFinite(Number(command.tone)) && Number(command.tone) >= 60 && Number(command.tone) <= 260 ? Number(command.tone) : 0
     };
+    if (changedMode || Math.abs(previousHz - listen.hz) > 5000) {
+        ctcssHeard = null;
+        ctcssLive = false;
+    }
     if (changedMode) {
         cwDecoder = null;
         cwText = "";
@@ -303,6 +318,47 @@ function setListen(socket: WebSocket, command: { freq?: unknown; mode?: unknown;
     listeners.add(socket);
     if (!listenUnsub) listenUnsub = subscribeSdrAudio(onListenAudio);
     applyListen();
+}
+
+function sendRepeaters(target: WebSocket | null, extra: object = {}): void {
+    const text = JSON.stringify({ type: "repeaters", list: listRepeaters(), ...extra });
+    for (const client of target ? [target] : clients) {
+        if (client.readyState === WebSocket.OPEN) client.send(text);
+    }
+}
+
+function handleRepeaters(socket: WebSocket, command: Record<string, unknown>): void {
+    try {
+        if (command.type === "repeaters_get") {
+            sendRepeaters(socket);
+        }
+        else if (command.type === "repeater_save") {
+            const raw = (command.repeater ?? {}) as Record<string, unknown>;
+            const out = Number(raw.out);
+            const saved = saveRepeater({ ...raw, shift: raw.shift ?? defaultShift(out) });
+            sendRepeaters(null);
+            socket.send(JSON.stringify({ type: "repeater_result", ok: !!saved, text: saved ? `Saved ${saved.name}` : "Not saved (frequency?)", id: saved?.id ?? null }));
+        }
+        else if (command.type === "repeater_delete") {
+            const ok = deleteRepeater(String(command.id ?? ""));
+            sendRepeaters(null);
+            socket.send(JSON.stringify({ type: "repeater_result", ok, text: ok ? "Deleted" : "Not found" }));
+        }
+        else if (command.type === "repeaters_import") {
+            const csv = String(command.csv ?? "");
+            if (csv.length > 2_000_000) throw new Error("file too large (max. 2 MB)");
+            const result = importRepeatersCsv(csv);
+            sendRepeaters(null);
+            socket.send(JSON.stringify({
+                type: "repeater_result",
+                ok: result.added + result.updated > 0,
+                text: `Import (${result.format}): ${result.added} added, ${result.updated} updated, ${result.skipped} skipped`
+            }));
+        }
+    }
+    catch (error) {
+        socket.send(JSON.stringify({ type: "repeater_result", ok: false, text: "Repeater list: " + (error instanceof Error ? error.message : String(error)) }));
+    }
 }
 
 function stopListen(socket: WebSocket): void {
@@ -575,6 +631,17 @@ async function startSdrProcess(): Promise<void> {
 
             const message =
                 data.toString().trim();
+
+            /* received subtone (FM): "ctcss <0.1 Hz>" */
+            let toneLine = false;
+            for (const match of message.matchAll(/^ctcss (\d+)$/gm)) {
+                toneLine = true;
+                const tenths = Number(match[1]);
+                if (tenths > 0) ctcssHeard = tenths / 10;
+                ctcssLive = tenths > 0;
+                sendListenStatus();
+            }
+            if (toneLine && /^(ctcss \d+\s*)+$/.test(message)) return;
 
             if (message) {
                 if (message.includes("audio demodulator")) {
@@ -861,6 +928,12 @@ export function startSdrWebSocket(server: Server): void {
                     }
                     if (command.type === "listen_stop") {
                         stopListen(socket);
+                        return;
+                    }
+
+                    /* repeater list (data/repeaters.json) */
+                    if (typeof command.type === "string" && command.type.startsWith("repeater")) {
+                        handleRepeaters(socket, command);
                         return;
                     }
 

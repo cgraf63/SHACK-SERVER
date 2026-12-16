@@ -195,7 +195,7 @@ input[type=range]{height:16px}
   background:rgba(46,232,140,.12);border-left:1px solid rgba(46,232,140,.5);border-right:1px solid rgba(46,232,140,.5)}
 .rxmark i{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed var(--green)}
 .rxmark.on{display:block}
-.rxbar{display:none;grid-template-columns:auto auto auto minmax(0,1fr) auto;align-items:center;gap:12px;
+.rxbar{display:none;grid-template-columns:auto auto auto auto minmax(0,1fr) auto;align-items:center;gap:12px;
   background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px;min-height:22px}
 .rxbar.on{display:grid}
 .rxfreq{font-size:17px;font-weight:800;color:var(--green);font-variant-numeric:tabular-nums}
@@ -219,3 +219,15 @@ input[type=range]{height:16px}
 .bar.meter .peakmark{position:absolute;top:-1px;bottom:-1px;width:2px;margin-left:-1px;background:var(--text);opacity:.8}
 .ticks{display:flex;justify-content:space-between;font-size:8px;color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums}
 .metric p#power,.metric p#snr{font-size:15px;font-weight:700;color:var(--text);margin-top:3px;font-variant-numeric:tabular-nums}
+
+/* ---------- REPEATER ---------- */
+#rptList{width:100%;margin-bottom:5px}
+.rptbtns{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:5px;margin-bottom:5px}
+.rptbtns .btn{font-size:9px;padding:3px 2px;min-height:24px}
+.rptsave{display:flex;gap:5px}
+.rptsave input{flex:1;min-width:0;background:#061116;border:1px solid var(--line);border-radius:4px;color:var(--text);padding:4px 6px;font-size:11px}
+.rptsave .btn{min-height:24px;font-size:9px}
+#rptMsg.ok{color:var(--green)}
+#rptMsg.bad{color:var(--yellow)}
+.rxtone{font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--green)}
+.rxtone.dim{color:var(--muted)}
