@@ -231,3 +231,14 @@ input[type=range]{height:16px}
 #rptMsg.bad{color:var(--yellow)}
 .rxtone{font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--green)}
 .rxtone.dim{color:var(--muted)}
+
+/* fixed rows: the RX bar is hidden when nobody listens and must not
+   move the metrics into its (auto) row - they would grow with the log */
+.mainview>.tuningbar{grid-row:1}
+.mainview>.card:has(#spectrum){grid-row:2}
+.mainview>.card:has(#waterfall){grid-row:3}
+.mainview>.rxbar{grid-row:4}
+.mainview>.metrics{grid-row:5;min-height:0;overflow:hidden}
+.metrics .metric{min-height:0;overflow:hidden}
+.metric:has(.log){display:flex;flex-direction:column}
+.metric .log{flex:1;min-height:0;height:auto}
