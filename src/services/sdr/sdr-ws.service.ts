@@ -154,14 +154,14 @@ function noteCommand(line: string): void {
 
 /* ------------------------------------------------------------------
  * Listening on the SDR page: shack-sdr demodulates one frequency
- * (USB, LSB, CW, FM with squelch for 2 m / 70 cm), the audio goes to the pages that listen (binary
+ * (USB, LSB, CW, FM with squelch for 2 m / 70 cm, AM for air band / broadcast), the audio goes to the pages that listen (binary
  * frames: uint16 0 = audio, uint32 sample rate, int16 samples[],
  * ~50 ms each); in CW the own CW decoder reads along and sends the
  * text. One receiver for all pages (like the SDR centre): the last
  * page that tunes decides, every page shows it.
  * ------------------------------------------------------------------ */
 
-type ListenMode = "usb" | "lsb" | "cw" | "fm";
+type ListenMode = "usb" | "lsb" | "cw" | "fm" | "am";
 
 interface ListenState {
     hz: number;
@@ -177,7 +177,7 @@ const MAX_BUFFERED = 256 * 1024;
 
 let listen: ListenState | null = null;
 const listeners = new Set<WebSocket>();
-let listenState: "ok" | "outside" | "no-audio" | "no-fm" | "starting" = "starting";
+let listenState: "ok" | "outside" | "no-audio" | "no-fm" | "no-am" | "starting" = "starting";
 let ctcssHeard: number | null = null;  // last subtone received on this frequency, Hz
 let ctcssLive = false;                  // ... and it is there right now
 let listenUnsub: (() => void) | null = null;
@@ -210,6 +210,18 @@ function applyListen(): void {
     if (Math.abs(offset) > fsHz * 0.45) {
         listenState = "outside";
         sdrCommand("demod 0 off");
+        sendListenStatus();
+        return;
+    }
+    if (listen.mode === "am") {
+        if (demodVersion < 5) {
+            listenState = "no-am";
+            sdrCommand("demod 0 off");
+            sendListenStatus();
+            return;
+        }
+        sdrCommand(`demod ${Math.round(offset)} am 0 ${listen.bw >= 7000 ? 8000 : 6000}`);
+        listenState = "ok";
         sendListenStatus();
         return;
     }
@@ -249,6 +261,7 @@ function listenStatus(): object {
         listening: listeners.size,
         cwFilter: demodVersion >= 2,
         fm: demodVersion >= 3,
+        am: demodVersion >= 5,
         centerHz,
         fsHz
     };
@@ -296,14 +309,14 @@ function onListenAudio(pcm: Buffer, rate: number): void {
 function setListen(socket: WebSocket, command: { freq?: unknown; mode?: unknown; bw?: unknown; squelch?: unknown; tone?: unknown }): void {
     const mode = String(command.mode ?? "").toLowerCase();
     const hz = Number(command.freq);
-    if (!["usb", "lsb", "cw", "fm"].includes(mode) || !Number.isFinite(hz) || hz < 1e6 || hz > 2e9) return;
+    if (!["usb", "lsb", "cw", "fm", "am"].includes(mode) || !Number.isFinite(hz) || hz < 1e6 || hz > 2e9) return;
     const bw = Number(command.bw);
     const changedMode = listen?.mode !== mode;
     const previousHz = listen?.hz ?? 0;
     listen = {
         hz: Math.round(hz),
         mode: mode as ListenMode,
-        bw: Number.isFinite(bw) && bw > 0 ? bw : (mode === "cw" ? 500 : mode === "fm" ? 12500 : 2400),
+        bw: Number.isFinite(bw) && bw > 0 ? bw : (mode === "cw" ? 500 : mode === "fm" ? 12500 : mode === "am" ? 6000 : 2400),
         squelch: command.squelch !== false,
         tone: Number.isFinite(Number(command.tone)) && Number(command.tone) >= 60 && Number(command.tone) <= 260 ? Number(command.tone) : 0
     };

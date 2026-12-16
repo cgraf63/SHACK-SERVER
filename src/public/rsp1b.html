@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SHACK-SERVER — RSP1B SDR</title>
-<link rel="stylesheet" href="/css/rsp1b.css?v=20261216-2">
+<link rel="stylesheet" href="/css/rsp1b.css?v=20261216-3">
 
 </head>
 <body>
@@ -71,13 +71,14 @@
   <button class="btn" data-listen="usb">USB</button>
   <button class="btn" data-listen="cw">CW</button>
   <button class="btn" data-listen="fm">FM</button>
+  <button class="btn" data-listen="am">AM</button>
 </div>
 <div class="row"><span class="label">Filter</span><select id="filter"></select></div>
 <div class="row" id="sqlRow" style="display:none"><span class="label">Squelch (FM)</span><button class="btn active" id="sql">ON</button></div>
 <div class="row" id="toneRow" style="display:none"><span class="label">Tone squelch</span><select id="toneSq"><option value="0">OFF</option></select></div>
 <div class="row"><span class="label">Volume</span><span class="value" id="volValue">70 %</span></div>
 <input id="vol" type="range" min="0" max="100" value="70">
-<p class="help">While listening: click in the waterfall = receive there (the SDR stays put), mouse wheel or ← → = fine tuning (Shift ×10), Shift+click = move the SDR there. CW is decoded as text. FM: 2 m / 70 cm, 12.5 kHz raster.</p>
+<p class="help">While listening: click in the waterfall = receive there (the SDR stays put), mouse wheel or ← → = fine tuning (Shift ×10), Shift+click = move the SDR there. CW is decoded as text. FM: 2 m / 70 cm, 12.5 kHz raster. AM: air band, broadcast.</p>
 </div>
 
 <div class="section">
@@ -157,7 +158,7 @@
 </div>
 
 <script src="/js/bandplan-data.js?v=20260924-1"></script>
-<script src="/js/rsp1b.js?v=20261216-1"></script>
+<script src="/js/rsp1b.js?v=20261216-3"></script>
 
 <script src="/js/demo-banner.js?v=1"></script>
 <script>

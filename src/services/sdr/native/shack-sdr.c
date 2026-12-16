@@ -49,6 +49,7 @@ static int currentLNA = 0;
  * Audio demodulator (DX Hunter, listening on the SDR page):
  * stdin "demod <offsetHz> <usb|lsb|cw|off> [<loHz> <hiHz>]" (pass band),
  *       "demod <offsetHz> fm <squelch 0|1> <channel bandwidth Hz> [<tone squelch 0.1 Hz>]",
+ *       "demod <offsetHz> am 0 <bandwidth Hz>",
  *       stderr "ctcss <0.1 Hz>" when the received subtone changes (0 = none),
  * audio on file descriptor 3 (when the server opened it), frames of
  *   uint16 samples, uint32 sample rate (Hz), int16 samples[]
@@ -517,7 +518,7 @@ static void *stdin_thread(void *arg)
 
             if (sscanf(line + 6, "%lf %15s %lf %lf %lf", &offset, mode, &lo, &hi, &tone) >= 2) {
                 int m = strcmp(mode, "usb") == 0 ? 1 : strcmp(mode, "lsb") == 0 ? 2
-                      : strcmp(mode, "cw") == 0 ? 3 : strcmp(mode, "fm") == 0 ? 4 : 0;
+                      : strcmp(mode, "cw") == 0 ? 3 : strcmp(mode, "fm") == 0 ? 4 : strcmp(mode, "am") == 0 ? 5 : 0;
                 pthread_mutex_lock(&demodMutex);
                 /* only another frequency: retune the NCO (no click) */
                 int tuneOnly = m && m == demodMode && lo == demodLo && hi == demodHi && !demodPending;
@@ -632,7 +633,7 @@ int main(void)
     if (fcntl(3, F_GETFD) != -1) {
         audioFd = 3;
         fcntl(audioFd, F_SETFL, fcntl(audioFd, F_GETFL) | O_NONBLOCK);
-        fprintf(stderr, "SDR: audio demodulator v4 (usb lsb cw fm, pass band, squelch, ctcss) on fd 3\n");
+        fprintf(stderr, "SDR: audio demodulator v5 (usb lsb cw fm am, pass band, squelch, ctcss) on fd 3\n");
     }
 
     /*

@@ -189,8 +189,8 @@ select{
 input[type=range]{height:16px}
 
 /* ---------- LISTEN (audio + CW decoder) ---------- */
-.listengrid{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-bottom:4px}
-.listengrid .btn{padding:4px 2px;min-height:27px;font-size:10px}
+.listengrid{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin-bottom:4px}
+.listengrid .btn{padding:4px 1px;min-height:27px;font-size:9px;letter-spacing:.02em}
 .rxmark{position:absolute;top:0;bottom:0;display:none;pointer-events:none;
   background:rgba(46,232,140,.12);border-left:1px solid rgba(46,232,140,.5);border-right:1px solid rgba(46,232,140,.5)}
 .rxmark i{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed var(--green)}

@@ -52,13 +52,15 @@ const FILTERS = {
     usb: [[1800, "1.8 kHz"], [2400, "2.4 kHz"], [2800, "2.8 kHz"]],
     lsb: [[1800, "1.8 kHz"], [2400, "2.4 kHz"], [2800, "2.8 kHz"]],
     cw: [[250, "250 Hz"], [500, "500 Hz"], [1000, "1 kHz"]],
-    fm: [[12500, "12.5 kHz"], [25000, "25 kHz"]]
+    fm: [[12500, "12.5 kHz"], [25000, "25 kHz"]],
+    am: [[6000, "6 kHz"], [8000, "8 kHz"]]
 };
 
 /* tuning steps: click raster, wheel / arrow keys */
 function rxStep(mode, wheel) {
     if (mode === "cw") return 10;
     if (mode === "fm") return wheel ? 6250 : 12500;
+    if (mode === "am") return wheel ? 500 : 1000;
     return 50;
 }
 
@@ -183,7 +185,7 @@ function startListen(mode) {
         rxHz = Math.round((centerHz + viewSpan() / 8) / raster) * raster;
     }
     if (mode === "fm") rxHz = Math.round(rxHz / 6250) * 6250;
-    if (listenMode !== mode) rxBw = mode === "cw" ? 500 : mode === "fm" ? 12500 : 2400;
+    if (listenMode !== mode) rxBw = mode === "cw" ? 500 : mode === "fm" ? 12500 : mode === "am" ? 6000 : 2400;
     listenMode = mode;
     rxMode = mode;
     fillFilters(mode, rxBw);
@@ -856,7 +858,7 @@ let metersAt = 0;
 function rxBand() {
     const mode = listenMode || rxMode;
     if (!mode || rxHz === null) return null;
-    if (mode === "cw" || mode === "fm") return [rxHz - rxBw / 2, rxHz + rxBw / 2];
+    if (mode === "cw" || mode === "fm" || mode === "am") return [rxHz - rxBw / 2, rxHz + rxBw / 2];
     const edge = rxBw >= 2800 ? 200 : 300;
     return mode === "lsb" ? [rxHz - rxBw - edge, rxHz - edge] : [rxHz + edge, rxHz + rxBw + edge];
 }
@@ -1379,6 +1381,7 @@ function showRx() {
     else if (rxState === "no-audio") { text = "SDR program without audio – run Settings → Software update"; warn = true; }
     else if (!sdrRunning) { text = "SDR stopped – CONNECT"; warn = true; }
     else if (audioCtx && audioCtx.state !== "running") { text = "click LISTEN again to allow audio"; warn = true; }
+    else if (rxState === "no-am") { text = "AM needs the new SDR program – run Settings → Software update"; warn = true; }
     else if (rxState === "no-fm") { text = "FM needs the new SDR program – run Settings → Software update"; warn = true; }
     else if (listenMode === "fm" && toneSq && !ctcssCapable) { text = "tone squelch needs the new SDR program – Software update"; warn = true; }
     else if (listenMode === "fm" && toneSq) text = "♪ audio · tone squelch " + toneSq.toFixed(1) + " Hz";
@@ -1403,7 +1406,7 @@ function placeRxMarks() {
         }
         let lo;
         let hi;
-        if (mode === "cw" || mode === "fm") { lo = rxHz - rxBw / 2; hi = rxHz + rxBw / 2; }
+        if (mode === "cw" || mode === "fm" || mode === "am") { lo = rxHz - rxBw / 2; hi = rxHz + rxBw / 2; }
         else {
             const edge = rxBw >= 2800 ? 200 : 300;      // as the server's filter
             if (mode === "lsb") { lo = rxHz - rxBw - edge; hi = rxHz - edge; }

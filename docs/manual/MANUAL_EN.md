@@ -542,6 +542,7 @@ On the remote pages the RSP1B serves as a separate SDR for the transceiver's spe
 | **LSB / USB** | SSB | 1.8 / 2.4 / 2.8 kHz |
 | **CW** | CW, 600 Hz tone; the signal is also read as **text** (with WPM) | 250 / 500 Hz / 1 kHz |
 | **FM** | narrow FM for 2 m and 70 cm, with **squelch** ON/OFF | 12.5 / 25 kHz |
+| **AM** | air band (118–137 MHz), broadcast; the volume follows the modulation, not the signal strength | 6 / 8 kHz |
 | **OFF** | no audio | |
 
 - While listening, a **click in the waterfall** picks the receive frequency; the SDR stays put. The yellow bar shows the pass band. In CW the click jumps to the strongest signal nearby.

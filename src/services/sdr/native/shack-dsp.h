@@ -21,6 +21,9 @@
  * discriminator (phase difference), audio low pass 3.5 kHz,
  * decimation 2 (-> ~20 kHz), de-emphasis 750 us, noise squelch (the
  * discriminator noise above the voice: high without a carrier).
+ * AM (air band, broadcast): symmetric low pass +-bandwidth/2 instead of
+ * the SSB filter, envelope |z|, divided by the carrier (slow average):
+ * the level follows the modulation, not the signal strength.
  * Repeaters: high pass 300 Hz (the subtone 67-254 Hz is not heard),
  * CTCSS detection (6th order low pass 270 Hz, ~1 kHz, Goertzel over the
  * 50 standard tones, 0.6 s window, every 0.1 s) and tone squelch (audio
@@ -74,7 +77,8 @@ static double biquad(Biquad *q, double x)
 }
 
 typedef struct {
-    int mode;                   /* 0 off, 1 USB, 2 LSB, 3 CW (= USB, narrow), 4 FM */
+    int mode;                   /* 0 off, 1 USB, 2 LSB, 3 CW (= USB, narrow), 4 FM, 5 AM */
+    double carrier;             /* AM: carrier level (slow average of |z|) */
     double lo, hi;              /* audio pass band, Hz */
     double fs;
     double offset;
@@ -150,6 +154,12 @@ static void demod_set(Demod *d, double fs, double offset, int mode, double lo, d
         hi = hi >= 6000 && hi <= 30000 ? hi : 12500;
         lo = 0;
     }
+    else if (mode == 5) {
+        /* AM: hi = bandwidth (Hz), the pass band is +-hi/2 around the carrier */
+        double bw = hi >= 2000 && hi <= 10000 ? hi : 6000;
+        lo = -bw / 2;
+        hi = bw / 2;
+    }
     else if (!(lo >= 0 && hi > lo + 50 && hi <= 3800)) {
         lo = 300;
         hi = 2700;
@@ -179,7 +189,7 @@ static void demod_set(Demod *d, double fs, double offset, int mode, double lo, d
     d->cicScale = 1.0 / ((double)d->d1 * d->d1 * d->d1 * 32768.0 * 32768.0);
 
     /* FIR low pass 3.6 kHz at fs1 (Blackman windowed sinc); FM: the channel */
-    double fc = (mode == 4 ? hi / 2.0 : 3600.0) / fs1;
+    double fc = (mode == 4 ? hi / 2.0 : mode == 5 ? fmax(3600.0, hi + 300.0) : 3600.0) / fs1;
     double sum = 0;
     for (int n = 0; n < DSP_N2; n++) {
         double m = n - (DSP_N2 - 1) / 2.0;
@@ -350,6 +360,23 @@ static void demod_audio(Demod *d, double re, double im)
     double y = 0;
     const double *bRe = d->b3Re + d->p3;
     const double *bIm = d->b3Im + d->p3;
+    if (d->mode == 5) {
+        /* AM: envelope of the filtered signal, relative to the carrier */
+        double yIm = 0;
+        for (int n = 0; n < DSP_N3; n++) {
+            double h = d->h3Re[DSP_N3 - 1 - n];         /* symmetric, no shift */
+            y += bRe[n] * h;
+            yIm += bIm[n] * h;
+        }
+        double m = sqrt(y * y + yIm * yIm);
+        if (d->carrier <= 0) d->carrier = m;
+        d->carrier += (m - d->carrier) * (1.0 / (0.3 * d->outRate));
+        double v = d->carrier > 1e-9 ? (m - d->carrier) / d->carrier * 0.45 : 0;
+        if (v > 1) v = 1;
+        if (v < -1) v = -1;
+        if (d->outN < DSP_OUT_MAX) d->out[d->outN++] = (int16_t)lrint(v * 32767.0);
+        return;
+    }
     for (int n = 0; n < DSP_N3; n++) {
         y += bRe[n] * d->h3Re[DSP_N3 - 1 - n] - bIm[n] * d->h3Im[DSP_N3 - 1 - n];
     }

@@ -542,6 +542,7 @@ Auf den Fernsteuerungsseiten dient der RSP1B als separates SDR für Spektrum und
 | **LSB / USB** | SSB | 1,8 / 2,4 / 2,8 kHz |
 | **CW** | CW, Ton 600 Hz; das Signal wird zusätzlich als **Text** gelesen (mit WPM) | 250 / 500 Hz / 1 kHz |
 | **FM** | Schmalband-FM für 2 m und 70 cm, mit Rauschsperre (**Squelch** ON/OFF) | 12,5 / 25 kHz |
+| **AM** | Flugfunk (118–137 MHz), Rundfunk; Lautstärke folgt der Modulation, nicht der Signalstärke | 6 / 8 kHz |
 | **OFF** | kein Audio | |
 
 - Beim Hören wählt ein **Klick in den Wasserfall** die Empfangsfrequenz, das SDR bleibt stehen. Der gelbe Balken zeigt den Durchlass. Bei CW springt der Klick auf das stärkste Signal in der Nähe.
