@@ -298,7 +298,7 @@ Die Spalte **Upload** zeigt für jedes QSO den Stand bei QRZ.com (Q), Club Log (
 
 ## ADIF-Import und -Export
 
-**IMPORT ADIF** liest bestehende Logdaten ein, zum Beispiel aus einem früheren Logprogramm. **EXPORT ADIF** erstellt eine ADIF-Datei für andere Logprogramme. POTA-, SOTA- und WWFF-Referenzen werden dabei übernommen.
+**IMPORT ADIF** liest bestehende Logdaten ein, zum Beispiel aus einem früheren Logprogramm. **EXPORT ADIF** erstellt eine ADIF-Datei für andere Logprogramme. POTA-, SOTA- und WWFF-Referenzen werden dabei übernommen. Exportiert wird, was die Liste gerade zeigt: Stehen im Log mehrere eigene Rufzeichen (z. B. HB9ISO und ein Gast-Rufzeichen wie A45/HB9ISO), wählt die Auswahl **My calls** eines davon – so entsteht z. B. die Datei mit den Gast-QSOs für den Club. Auch Quelle und Suche filtern den Export; die Taste zeigt dann die Anzahl.
 
 ## Online-Logbücher
 

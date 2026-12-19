@@ -318,6 +318,14 @@ main { max-width:none !important; }
         <div class="qso-log-filter-row">
 
             <select
+                id="qso-log-station-filter"
+                class="qso-log-source-filter"
+                title="My callsign (station) - EXPORT ADIF exports what is shown"
+            >
+                <option value="">All my calls</option>
+            </select>
+
+            <select
                 id="qso-log-source-filter"
                 class="qso-log-source-filter"
                 title="Filter by source"
@@ -449,6 +457,7 @@ async function loadQsoLog() {
         const data = await response.json();
         qsoRecords = Array.isArray(data.qsos) ? data.qsos : [];
         qsoRecords.forEach(addDisplayFields);
+        fillStationFilter();
         await loadUploadStatus();
 
         renderQsoLog();
@@ -459,61 +468,54 @@ async function loadQsoLog() {
     }
 }
 
+function qsoMatchesSearch(qso) {
+    const searchText = document.getElementById("qso-log-search").value.trim().toLowerCase();
+    const sourceFilter = document.getElementById("qso-log-source-filter")?.value || "";
+    if (sourceFilter && qso.source_key !== sourceFilter) return false;
+    if (!searchText) return true;
+    return [qso.call, qso.name, qso.country, qso.band, qso.mode, qso.mode_label, qso.source_label, qso.spot_source, qso.dx_grid, qso.my_callsign, qso.notes]
+        .filter(value => value !== null && value !== undefined)
+        .some(value => String(value).toLowerCase().includes(searchText));
+}
+
+/* my callsigns in the log (home, /P, guest ...), most QSOs first */
+function fillStationFilter() {
+    const select = document.getElementById("qso-log-station-filter");
+    if (!select) return;
+    const counts = new Map();
+    for (const qso of qsoRecords) {
+        const call = String(qso.my_callsign || "").toUpperCase();
+        if (call) counts.set(call, (counts.get(call) || 0) + 1);
+    }
+    const current = select.value;
+    select.innerHTML = '<option value="">All my calls</option>';
+    for (const [call, n] of [...counts].sort((a, b) => b[1] - a[1])) {
+        const option = document.createElement("option");
+        option.value = call;
+        option.textContent = `${call} (${n})`;
+        select.appendChild(option);
+    }
+    select.value = counts.has(current) ? current : "";
+    /* only one call in the log: nothing to choose */
+    select.hidden = counts.size < 2 && !current;
+}
+
+/* the QSOs shown: station, source and search filter (EXPORT ADIF uses the same) */
+function filteredQsos() {
+    const stationFilter = document.getElementById("qso-log-station-filter")?.value || "";
+    return qsoRecords.filter(qso => !stationFilter || String(qso.my_callsign || "").toUpperCase() === stationFilter)
+        .filter(qso => qsoMatchesSearch(qso));
+}
+
 function renderQsoLog() {
     const body = document.getElementById("qso-log-body");
     const count = document.getElementById("qso-log-count");
-    const search =
-        document.getElementById(
-            "qso-log-search"
-        );
+    const filtered = filteredQsos();
+    const exportButton = document.getElementById("qso-log-export-adif");
+    if (exportButton) {
+        exportButton.textContent = filtered.length === qsoRecords.length ? "EXPORT ADIF" : `EXPORT ADIF (${filtered.length})`;
+    }
 
-    const searchText =
-        search.value.trim().toLowerCase();
-
-    const sourceFilter =
-        document.getElementById("qso-log-source-filter")?.value || "";
-
-    const filtered =
-        qsoRecords.filter(
-            qso => {
-
-                if (sourceFilter && qso.source_key !== sourceFilter) {
-                    return false;
-                }
-
-                if (!searchText) {
-                    return true;
-                }
-
-                return [
-                    qso.call,
-                    qso.name,
-                    qso.country,
-                    qso.band,
-                    qso.mode,
-                    qso.mode_label,
-                    qso.source_label,
-                    qso.spot_source,
-                    qso.dx_grid
-                ]
-                    .filter(
-                        value =>
-                            value !== null &&
-                            value !== undefined
-                    )
-                    .some(
-                        value =>
-                            String(
-                                value
-                            )
-                            .toLowerCase()
-                            .includes(
-                                searchText
-                            )
-                    );
-
-            }
-        );
 
     filtered.sort((a,b) => compareValues(a[sortField], b[sortField]) * (sortDirection === "asc" ? 1 : -1));
     count.textContent = `${filtered.length} of ${qsoRecords.length} QSOs`;
@@ -748,6 +750,8 @@ document.getElementById(
     renderQsoLog
 );
 
+document.getElementById("qso-log-station-filter").addEventListener("change", renderQsoLog);
+
 document.querySelectorAll(
     ".qso-log-table th[data-sort]"
 ).forEach(th=>{
@@ -794,7 +798,11 @@ function adifField(
 
 function exportQsoAdif() {
 
-    if (!qsoRecords.length) {
+    /* what is shown (my call, source, search) */
+    const exportRecords = filteredQsos();
+    const stationFilter = document.getElementById("qso-log-station-filter")?.value || "";
+
+    if (!exportRecords.length) {
 
         alert(
             "No QSOs to export."
@@ -815,7 +823,7 @@ function exportQsoAdif() {
 
 
     adif +=
-        qsoRecords
+        exportRecords
             .map(
                 qso => {
 
@@ -1032,7 +1040,7 @@ function exportQsoAdif() {
     link.href = url;
 
     link.download =
-        `SHACK-SERVER-QSO-${stamp}.adi`;
+        `SHACK-SERVER-QSO-${stationFilter ? stationFilter.replace(/[^A-Z0-9]+/g, "-") + "-" : ""}${stamp}.adi`;
 
 
     document.body.appendChild(

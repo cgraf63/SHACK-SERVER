@@ -298,7 +298,7 @@ The search field finds QSOs by callsign or country.
 
 ## ADIF import and export
 
-**IMPORT ADIF** reads existing log data, for example from a previous logging program. **EXPORT ADIF** creates an ADIF file for other logging programs. POTA, SOTA and WWFF references are included.
+**IMPORT ADIF** reads existing log data, for example from a previous logging program. **EXPORT ADIF** creates an ADIF file for other logging programs. POTA, SOTA and WWFF references are included. It exports what the list shows: when the log holds several own callsigns (e.g. HB9ISO and a guest call such as A45/HB9ISO), the **My calls** selection picks one – e.g. the file with the guest QSOs for the club. Source and search filter the export too; the button then shows the count.
 
 ## Online logbooks
 
