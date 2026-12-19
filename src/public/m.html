@@ -97,6 +97,10 @@ nav.tabs {
     border-top: 1px solid var(--border);
 }
 
+/* guest operation: not our radio - no frequency line, no RADIO tab */
+body.guest #radio-line,
+body.guest nav.tabs [data-tab="radio"] { display: none; }
+
 nav.tabs button {
     flex: 1;
     display: flex;
@@ -704,6 +708,20 @@ h2 {
 
     async function tune(khz, mode, splitTxKhz, label) {
 
+        /* guest operation: the home radio is not ours to tune - the spot goes into the log form */
+        if (isGuest()) {
+            const m = String(mode || "").toUpperCase();
+            document.getElementById("l-call").value = /^[A-Z0-9/]{3,}$/i.test(label || "") ? String(label).toUpperCase() : "";
+            document.getElementById("l-freq").value = Number(khz) ? String(Math.round(Number(khz) * 10) / 10) : "";
+            document.getElementById("l-band").value = bandOf(Number(khz)) || "";
+            document.getElementById("l-mode").value = m === "USB" || m === "LSB" ? "SSB" : LOG_MODES.includes(m) ? m : "";
+            document.getElementById("l-rst-s").value = defaultRst(document.getElementById("l-mode").value);
+            document.getElementById("l-rst-r").value = defaultRst(document.getElementById("l-mode").value);
+            showTab("log");
+            toast(`${label || ""} → log (guest: the home radio is not tuned)`.trim());
+            return;
+        }
+
         const dial = dialFor(khz, mode);
         const radio = radioMode(mode, dial);
         const autoSplit = state.settings.autoSplit !== false;
@@ -780,7 +798,7 @@ h2 {
         catch {
             state.settings = readJson("shack-m-settings", {}) || {};
         }
-        document.getElementById("station").textContent = state.settings.callsign ? `· ${state.settings.callsign}` : "";
+        showStationLabel();
     }
 
     async function loadRadio() {
@@ -1243,7 +1261,18 @@ h2 {
 
     /* --- portable station ---------------------------------------- */
 
+    /* header: home call, or the guest call; guest = no own radio on the page */
+    function showStationLabel() {
+        const guest = isGuest();
+        document.body.classList.toggle("guest", guest);
+        const call = guest ? myCall() : state.settings.callsign;
+        document.getElementById("station").textContent = call ? `· ${call}${guest ? " (guest)" : ""}` : "";
+        if (guest && state.tab === "radio") showTab("log");
+    }
+
     function renderPortable() {
+
+        showStationLabel();
 
         const kind = !portable.on ? "home" : portable.guest ? "guest" : "portable";
         document.querySelectorAll("#log-kind button").forEach(b =>
@@ -1555,6 +1584,7 @@ h2 {
 
     function showTab(tab) {
 
+        if (tab === "radio" && isGuest()) tab = "log";      // not our radio
         state.tab = tab;
 
         document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.id === `tab-${tab}`));
