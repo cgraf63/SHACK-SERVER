@@ -647,6 +647,8 @@ Die App zeigt:
 - den Transceiver: Band, Mode, Split aus, Rotor,
 - ein schnelles QSO-Log.
 
+**Gastbetrieb:** Im Tab LOG auf **GUEST** umschalten, für den Betrieb an einer fremden Station oder Clubstation ohne eigenen Transceiver. Eingetragen werden das eigene Rufzeichen laut Gastbewilligung (z. B. `A45/HB9ISO`) oder das Club-Rufzeichen, der Locator der Station, optional der **Operator** (das eigene Rufzeichen, wenn unter dem Club-Rufzeichen gefunkt wird) und der Name der **Station**. Das Profil bleibt getrennt vom Portabel-Profil gespeichert. Die QSOs bekommen dieses Rufzeichen als eigenes Rufzeichen (STATION_CALLSIGN) und die Notiz „Guest operation at …“. Hochgeladen wird nur, wenn unter *Settings → Log Uploads* ein Konto für dieses Rufzeichen eingerichtet ist (LoTW: eigenes Zertifikat für das Gast-Rufzeichen).
+
 **Portabel-Log:** Im Tab LOG auf **PORTABLE** umschalten. Eigenes Rufzeichen mit /P oder /M, Locator vom Handy-GPS, POTA-, SOTA- oder WWFF-Referenz (und die Referenz der Gegenstation für Park-zu-Park oder Gipfel-zu-Gipfel), Band und Mode mit einem Tipp, auch 2 m und 70 cm.
 
 Ohne Netz – auf dem Gipfel, im Park – bleiben die QSOs auf dem Handy und werden automatisch übertragen, sobald SHACK-SERVER wieder erreichbar ist, jedes QSO nur einmal. Die Referenzen gehen in den ADIF-Upload. Der Zähler zeigt die QSOs der Aktivierung (POTA 10, SOTA 4, WWFF 44).

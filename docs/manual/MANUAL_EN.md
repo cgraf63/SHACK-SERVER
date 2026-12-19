@@ -647,6 +647,8 @@ The app shows:
 - the transceiver: band, mode, split off, rotator,
 - a quick QSO log.
 
+**Guest operation:** in the LOG tab, switch to **GUEST** – for operating someone else's or a club station without your own transceiver. Enter your callsign as licensed (e.g. `A45/HB9ISO`) or the club call, the station's locator, optionally the **operator** (your own call when operating under the club call) and the **station** name. The profile is stored separately from the portable profile. The QSOs get this call as station callsign (STATION_CALLSIGN) and the note "Guest operation at …". They are uploaded only if *Settings → Log Uploads* has an account for this callsign (LoTW: a separate certificate for the guest call).
+
 **Portable log:** in the LOG tab, switch to **PORTABLE**. Own callsign with /P or /M, locator from the phone's GPS, POTA, SOTA or WWFF reference (and the other station's reference for park-to-park or summit-to-summit), band and mode with one tap, also 2 m and 70 cm.
 
 Without network – on a summit, in a park – the QSOs stay on the phone and are sent automatically as soon as SHACK-SERVER can be reached again, every QSO only once. The references go into the ADIF upload. The counter shows the QSOs of the activation (POTA 10, SOTA 4, WWFF 44).

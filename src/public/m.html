@@ -254,6 +254,10 @@ h2 {
 .recent .q.error b::after { content: " ✗"; }
 
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+#log-kind { grid-template-columns: 1fr 1fr 1fr; }
+#log-kind button { padding-left: 4px; padding-right: 4px; }
+#p-station [hidden] { display: none !important; }
+#p-station .hint { font-size: 11px; opacity: .65; margin-top: 4px; }
 .seg button {
     padding: 11px 6px;
     border: 1px solid var(--border);
@@ -427,6 +431,7 @@ h2 {
         <div class="seg" id="log-kind">
             <button type="button" data-kind="home">🏠 HOME STATION</button>
             <button type="button" data-kind="portable">⛰️ PORTABLE</button>
+            <button type="button" data-kind="guest">🎙️ GUEST</button>
         </div>
 
         <!-- portable station: own call, locator, activity reference -->
@@ -437,9 +442,10 @@ h2 {
                     <label for="p-call">MY CALL</label>
                     <div class="inline">
                         <input id="p-call" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false">
-                        <button class="chip" type="button" data-suffix="/P">/P</button>
-                        <button class="chip" type="button" data-suffix="/M">/M</button>
+                        <button class="chip p-only" type="button" data-suffix="/P">/P</button>
+                        <button class="chip p-only" type="button" data-suffix="/M">/M</button>
                     </div>
+                    <div class="hint g-only">As licensed, e.g. A45/HB9ISO – or the club call if you operate under it.</div>
                 </div>
                 <div class="field">
                     <label for="p-grid">MY LOCATOR</label>
@@ -448,7 +454,15 @@ h2 {
                         <button class="chip" type="button" id="p-gps">📍 GPS</button>
                     </div>
                 </div>
-                <div class="field">
+                <div class="field g-only">
+                    <label for="g-op">OPERATOR</label>
+                    <input id="g-op" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="your call, e.g. HB9ISO (only with a club call)">
+                </div>
+                <div class="field g-only">
+                    <label for="g-station">STATION</label>
+                    <input id="g-station" type="text" autocomplete="off" spellcheck="false" placeholder="club / station, e.g. ROAR club station Muscat">
+                </div>
+                <div class="field p-only">
                     <label>MY ACTIVITY</label>
                     <div class="chips" id="p-progs">
                         <button class="chip" type="button" data-prog="">NONE</button>
@@ -1015,7 +1029,9 @@ h2 {
         try { return JSON.parse(localGet(key) || "") ?? fallback; } catch { return fallback; }
     }
 
-    const portable = Object.assign({ on: false, call: "", grid: "", prog: "", ref: "" }, readJson(PORTABLE_KEY, {}));
+    /* on: away from home; guest: at someone else's / a club station
+       (own profile: call, locator, operator, station - kept apart from portable) */
+    const portable = Object.assign({ on: false, call: "", grid: "", prog: "", ref: "", guest: false, gCall: "", gGrid: "", gOp: "", gStation: "" }, readJson(PORTABLE_KEY, {}));
 
     function savePortable() {
         localSet(PORTABLE_KEY, JSON.stringify(portable));
@@ -1049,15 +1065,22 @@ h2 {
         return fallback || "";
     }
 
+    function isGuest() {
+        return portable.on && portable.guest;
+    }
+
     function myCall() {
+        if (isGuest()) return portable.gCall || "";
         return (portable.on ? portable.call || state.settings.callsign : state.settings.callsign) || "";
     }
 
     function myGrid() {
+        if (isGuest()) return portable.gGrid || "";
         return (portable.on ? portable.grid : state.settings.locator) || "";
     }
 
     function activationKey() {
+        if (isGuest()) return [new Date().toISOString().slice(0, 10), myCall(), "GUEST", portable.gStation].join("|").toUpperCase();
         return [new Date().toISOString().slice(0, 10), myCall(), portable.prog, portable.ref].join("|").toUpperCase();
     }
 
@@ -1194,12 +1217,14 @@ h2 {
             const valid = a.qsos.filter(q => q.status !== "error").length;
             const need = NEEDED_QSOS[portable.prog];
 
-            title.innerHTML = `THIS ACTIVATION · <span class="count">${valid}${need ? ` / ${need}` : ""}</span> QSO${valid === 1 ? "" : "s"}` +
-                (need && valid >= need ? " ✔" : "");
+            title.innerHTML = isGuest()
+                ? `GUEST OPERATION TODAY · <span class="count">${valid}</span> QSO${valid === 1 ? "" : "s"}`
+                : `THIS ACTIVATION · <span class="count">${valid}${need ? ` / ${need}` : ""}</span> QSO${valid === 1 ? "" : "s"}` +
+                    (need && valid >= need ? " ✔" : "");
 
             box.innerHTML = a.qsos.length
                 ? [...a.qsos].reverse().map(q => row(q, q.status === "pending" ? "pending" : q.status === "error" ? "error" : "")).join("")
-                : `<div class="empty">No QSOs yet in this activation.</div>`;
+                : `<div class="empty">No QSOs yet ${isGuest() ? "today as " + esc(myCall() || "guest") : "in this activation"}.</div>`;
 
             return;
 
@@ -1220,8 +1245,11 @@ h2 {
 
     function renderPortable() {
 
+        const kind = !portable.on ? "home" : portable.guest ? "guest" : "portable";
         document.querySelectorAll("#log-kind button").forEach(b =>
-            b.classList.toggle("active", b.dataset.kind === (portable.on ? "portable" : "home")));
+            b.classList.toggle("active", b.dataset.kind === kind));
+        document.querySelectorAll("#p-station .p-only").forEach(el => { el.hidden = isGuest(); });
+        document.querySelectorAll("#p-station .g-only").forEach(el => { el.hidden = !isGuest(); });
 
         document.getElementById("p-station").hidden = !portable.on;
         document.getElementById("l-quick").hidden = !portable.on;
@@ -1229,15 +1257,19 @@ h2 {
         document.getElementById("l-freq").placeholder = portable.on ? "optional" : "";
         document.querySelector("#tab-log .row:last-child")?.classList.toggle("single", portable.on);
 
-        const ref = portable.ref ? `${portable.prog ? portable.prog + " " : ""}${portable.ref}` : "no activity reference";
+        const ref = isGuest()
+            ? ["guest", portable.gStation, portable.gOp ? "op " + portable.gOp : ""].filter(Boolean).join(" · ")
+            : portable.ref ? `${portable.prog ? portable.prog + " " : ""}${portable.ref}` : "no activity reference";
 
         document.getElementById("p-summary").innerHTML =
-            `<div><b>${esc(myCall() || "MY CALL?")}</b><br><span>${esc(portable.grid || "locator?")} · ${esc(ref)}</span></div>` +
+            `<div><b>${esc(myCall() || "MY CALL?")}</b><br><span>${esc(myGrid() || "locator?")} · ${esc(ref)}</span></div>` +
             `<span class="edit">EDIT</span>`;
 
-        document.getElementById("p-call").value = portable.call || state.settings.callsign || "";
-        document.getElementById("p-grid").value = portable.grid;
+        document.getElementById("p-call").value = isGuest() ? portable.gCall : (portable.call || state.settings.callsign || "");
+        document.getElementById("p-grid").value = isGuest() ? portable.gGrid : portable.grid;
         document.getElementById("p-ref").value = portable.ref;
+        document.getElementById("g-op").value = portable.gOp;
+        document.getElementById("g-station").value = portable.gStation;
 
         document.querySelectorAll("#p-progs .chip").forEach(c => c.classList.toggle("active", c.dataset.prog === portable.prog));
 
@@ -1261,6 +1293,14 @@ h2 {
     }
 
     function storePortableFields() {
+        if (isGuest()) {
+            portable.gCall = document.getElementById("p-call").value.trim().toUpperCase();
+            portable.gGrid = document.getElementById("p-grid").value.trim().toUpperCase();
+            portable.gOp = document.getElementById("g-op").value.trim().toUpperCase();
+            portable.gStation = document.getElementById("g-station").value.trim();
+            savePortable();
+            return;
+        }
         portable.call = document.getElementById("p-call").value.trim().toUpperCase();
         portable.grid = document.getElementById("p-grid").value.trim().toUpperCase();
         portable.ref = document.getElementById("p-ref").value.trim().toUpperCase();
@@ -1459,14 +1499,16 @@ h2 {
             rst_rcvd: document.getElementById("l-rst-r").value.trim() || defaultRst(mode),
             my_callsign: myCall(),
             my_grid: myGrid(),
-            operator_name: state.settings.operatorName || "",
+            operator_name: isGuest() && portable.gOp ? portable.gOp : (state.settings.operatorName || ""),
             name: document.getElementById("l-name").value.trim(),
             country: lookup.country || spot?.dxccName || spot?.country || "",
             country_code: spot?.countryCode || "",
             dx_grid: lookup.grid || lookup.locator || "",
-            notes: portable.on ? `Portable${portable.ref ? " " + (portable.prog ? portable.prog + " " : "") + portable.ref : ""}` : "Logged on the phone",
-            my_sig: portable.on && portable.ref ? (portable.prog || refProgram(portable.ref, "")) : "",
-            my_sig_info: portable.on ? portable.ref : "",
+            notes: isGuest()
+                ? `Guest operation${portable.gStation ? " at " + portable.gStation : ""}${portable.gOp ? " (op " + portable.gOp + ")" : ""}`
+                : portable.on ? `Portable${portable.ref ? " " + (portable.prog ? portable.prog + " " : "") + portable.ref : ""}` : "Logged on the phone",
+            my_sig: !isGuest() && portable.on && portable.ref ? (portable.prog || refProgram(portable.ref, "")) : "",
+            my_sig_info: !isGuest() && portable.on ? portable.ref : "",
             sig: theirRef ? refProgram(theirRef, portable.prog) : "",
             sig_info: theirRef,
             // idempotent upload: the server keeps one QSO per id
@@ -1663,11 +1705,12 @@ h2 {
     document.getElementById("log-kind").addEventListener("click", e => {
         const btn = e.target.closest("[data-kind]");
         if (!btn) return;
-        portable.on = btn.dataset.kind === "portable";
-        if (portable.on && !portable.call) portable.call = state.settings.callsign || "";
+        portable.on = btn.dataset.kind !== "home";
+        portable.guest = btn.dataset.kind === "guest";
+        if (portable.on && !portable.guest && !portable.call) portable.call = state.settings.callsign || "";
         savePortable();
-        // first time portable: open the station settings
-        document.getElementById("p-edit").hidden = !(portable.on && (!portable.grid));
+        // first time portable / guest: open the station settings
+        document.getElementById("p-edit").hidden = !(portable.on && (!myGrid() || !myCall()));
         if (!portable.on) fillFromRadio();
         renderPortable();
         checkDupe();
@@ -1699,7 +1742,7 @@ h2 {
         }
     });
 
-    ["p-call", "p-grid", "p-ref"].forEach(id => document.getElementById(id).addEventListener("change", () => {
+    ["p-call", "p-grid", "p-ref", "g-op", "g-station"].forEach(id => document.getElementById(id).addEventListener("change", () => {
         storePortableFields();
         if (id === "p-ref" && portable.ref) portable.prog = refProgram(portable.ref, portable.prog);
         savePortable();
