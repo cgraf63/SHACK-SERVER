@@ -134,6 +134,9 @@ async function loadComponentsOnce() {
         "system-status.html"
     );
 
+    /* sidebar windows to <body> (iPad Safari clips them in the sidebar) */
+    if (typeof window.moveSidebarWindowsToBody === "function") window.moveSidebarWindowsToBody();
+
 
     /*
         Header
@@ -271,7 +274,9 @@ await new Promise(resolve => {
         );
 
     settingsScript.src =
-        "js/settings-modal.js?v=29";
+        "js/settings-modal.js?v=30";
+
+    settingsScript.onload = () => window.moveSidebarWindowsToBody?.();
 
     document.body.appendChild(
         settingsScript

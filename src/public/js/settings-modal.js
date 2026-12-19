@@ -174,7 +174,30 @@ async function redirectToSetup() {
 }
 
 
+/*
+    The windows of the sidebar (settings, shutdown, about) are in
+    sidebar.html, i.e. inside the sidebar - a scroll area. Safari on the
+    iPad clips even position: fixed children to it: the window only
+    showed in the sidebar's width, behind the dashboard. Move them to
+    <body> (same elements, same ids, nothing else changes).
+*/
+function moveSidebarWindowsToBody() {
+    document.querySelectorAll(".sidebar .settings-modal, .sidebar .shutdown-modal, .sidebar .about-modal")
+        .forEach(element => {
+            /* an empty placeholder with the same id (index.html) would shadow it */
+            if (element.id) {
+                document.querySelectorAll(`#${element.id}`).forEach(other => {
+                    if (other !== element && !other.children.length) other.remove();
+                });
+            }
+            document.body.appendChild(element);
+        });
+}
+window.moveSidebarWindowsToBody = moveSidebarWindowsToBody;
+
 function openSettings() {
+
+    moveSidebarWindowsToBody();
 
     const modal =
         document.getElementById(
