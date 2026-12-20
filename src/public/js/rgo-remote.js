@@ -3154,62 +3154,37 @@ function initRgoAudio() {
     if (!button) return;
 
     let socket = null;
-    let context = null;
-    let node = null;
-    const queue = [];
-    let pending = null;
-
-    const enqueue = data => {
-        const bytes = new Uint8Array(data);
-        let offset = 0;
-        if (pending !== null && bytes.length) {
-            const v = pending | (bytes[0] << 8);
-            queue.push(v < 0x8000 ? v / 32768 : (v - 0x10000) / 32768);
-            pending = null;
-            offset = 1;
-        }
-        const end = bytes.length - ((bytes.length - offset) % 2);
-        for (let i = offset; i < end; i += 2) {
-            const v = bytes[i] | (bytes[i + 1] << 8);
-            queue.push(v < 0x8000 ? v / 32768 : (v - 0x10000) / 32768);
-        }
-        if (end < bytes.length) pending = bytes[end];
-        // at most 0.5 s buffered
-        if (queue.length > 24000) queue.splice(0, queue.length - 24000);
-    };
+    let player = null;
 
     const stop = () => {
         const s = socket;
         socket = null;
         s?.close();
-        if (node) { node.disconnect(); node.onaudioprocess = null; node = null; }
-        context?.close().catch(() => {});
-        context = null;
-        queue.length = 0;
-        pending = null;
+        player?.stop();
+        player = null;
         button.classList.remove("active");
         button.textContent = "AUDIO";
     };
 
+    /* the player starts in the tap (Safari on iPad / iPhone needs that) */
     const start = () => {
-        context = new AudioContext({ sampleRate: 48000 });
-        node = context.createScriptProcessor(4096, 0, 1);
-        node.onaudioprocess = event => {
-            const out = event.outputBuffer.getChannelData(0);
-            for (let i = 0; i < out.length; i++) out[i] = queue.length ? queue.shift() : 0;
-        };
-        node.connect(context.destination);
+        if (!window.ShackRxAudio) return;
+        player = window.ShackRxAudio.player({ sourceRate: 48000 });
+        if (!player.start()) {
+            rgoFlash("This browser cannot play Web Audio");
+            player = null;
+            return;
+        }
 
         socket = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/audio`);
         socket.binaryType = "arraybuffer";
         socket.onopen = () => {
-            context?.resume();
             button.classList.add("active");
             button.textContent = "AUDIO ON";
         };
         socket.onmessage = event => {
-            if (event.data instanceof ArrayBuffer) enqueue(event.data);
-            else if (event.data instanceof Blob) event.data.arrayBuffer().then(enqueue);
+            if (event.data instanceof ArrayBuffer) player?.push(event.data);
+            else if (event.data instanceof Blob) event.data.arrayBuffer().then(buffer => player?.push(buffer));
         };
         socket.onerror = () => rgoFlash("No audio: check Settings > Audio (USB sound card)");
         socket.onclose = () => { if (socket) stop(); };

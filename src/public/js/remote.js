@@ -2270,7 +2270,7 @@ if (splitTxFrequencyInput) {
 
 })();
 
-/* SHACK-SERVER AUDIO STREAM */
+/* SHACK-SERVER AUDIO STREAM (RX audio from the radio, S16_LE mono 48 kHz) */
 (() => {
     const audioButton = document.getElementById("audio-toggle");
 
@@ -2280,109 +2280,25 @@ if (splitTxFrequencyInput) {
     }
 
     let audioSocket = null;
-    let audioContext = null;
-    let audioNode = null;
-
-    // PCM-Samples, die vom WebSocket kommen.
-    const sampleQueue = [];
-
-    // Falls ein WebSocket-Paket mitten in einem 16-bit Sample endet.
-    let pendingByte = null;
+    let player = null;
+    let watchdog = null;
 
     function audioUrl() {
         const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
         return `${protocol}//${window.location.host}/audio`;
     }
 
-    function enqueuePcm(data) {
-        const bytes = new Uint8Array(data);
-
-        let offset = 0;
-
-        // Eventuell übrig gebliebenes Byte vom vorherigen Paket ergänzen.
-        if (pendingByte !== null) {
-            if (bytes.length === 0) {
-                return;
-            }
-
-            const value = pendingByte | (bytes[0] << 8);
-            sampleQueue.push(value < 0x8000 ? value / 32768 : (value - 0x10000) / 32768);
-
-            pendingByte = null;
-            offset = 1;
-        }
-
-        // Immer vollständige 16-bit Samples verarbeiten.
-        const end = bytes.length - ((bytes.length - offset) % 2);
-
-        for (let i = offset; i < end; i += 2) {
-            const value = bytes[i] | (bytes[i + 1] << 8);
-            sampleQueue.push(
-                value < 0x8000
-                    ? value / 32768
-                    : (value - 0x10000) / 32768
-            );
-        }
-
-        // Ungerades letztes Byte für das nächste Paket merken.
-        if (end < bytes.length) {
-            pendingByte = bytes[end];
-        }
-
-        // Schutz gegen eine immer weiter anwachsende Latenz.
-        // Maximal ca. 0.5 Sekunden Audio puffern.
-        const maxSamples = 48000 / 2;
-
-        if (sampleQueue.length > maxSamples) {
-            sampleQueue.splice(0, sampleQueue.length - maxSamples);
-        }
+    function showState(on, note) {
+        audioButton.textContent = on ? "Audio Off" : "Audio On";
+        audioButton.classList.toggle("active", on);
+        audioButton.title = note || "";
     }
 
-    function startAudioPlayback() {
-        if (audioContext) {
-            return;
-        }
-
-        audioContext = new AudioContext({
-            sampleRate: 48000
-        });
-
-        /*
-         * ScriptProcessorNode ist zwar älter, aber für unseren
-         * ersten Audio-Test sehr robust und benötigt keine
-         * separate AudioWorklet-Datei.
-         */
-        audioNode = audioContext.createScriptProcessor(4096, 0, 1);
-
-        audioNode.onaudioprocess = (event) => {
-            const output = event.outputBuffer.getChannelData(0);
-
-            for (let i = 0; i < output.length; i++) {
-                output[i] = sampleQueue.length > 0
-                    ? sampleQueue.shift()
-                    : 0;
-            }
-        };
-
-        audioNode.connect(audioContext.destination);
-    }
-
-    function stopAudioPlayback() {
-        if (audioNode) {
-            audioNode.disconnect();
-            audioNode.onaudioprocess = null;
-            audioNode = null;
-        }
-
-        if (audioContext) {
-            audioContext.close().catch(() => {});
-            audioContext = null;
-        }
-
-        sampleQueue.length = 0;
-        pendingByte = null;
-    }
-
+    /*
+     * Safari (iPad / iPhone): the audio must be started synchronously in
+     * the tap - so the player starts here, before the WebSocket is open
+     * (it used to start in onopen: silent on iOS).
+     */
     function connectAudio() {
         if (audioSocket &&
             (audioSocket.readyState === WebSocket.OPEN ||
@@ -2390,29 +2306,33 @@ if (splitTxFrequencyInput) {
             return;
         }
 
-        console.log("AUDIO: connecting to /audio");
+        if (!window.ShackRxAudio) {
+            console.error("AUDIO: rx-audio.js missing");
+            return;
+        }
+
+        player = window.ShackRxAudio.player({ sourceRate: 48000 });
+        if (!player.start()) {
+            showState(false, "This browser cannot play Web Audio");
+            return;
+        }
+
+        console.log("AUDIO: connecting to /audio, context", player.contextRate, "Hz", player.contextState);
 
         audioSocket = new WebSocket(audioUrl());
         audioSocket.binaryType = "arraybuffer";
 
-        audioSocket.onopen = async () => {
+        audioSocket.onopen = () => {
             console.log("AUDIO: WebSocket connected");
-
-            startAudioPlayback();
-
-            if (audioContext.state === "suspended") {
-                await audioContext.resume();
-            }
-
-            audioButton.textContent = "Audio Off";
-            audioButton.classList.add("active");
+            showState(true);
         };
 
         audioSocket.onmessage = (event) => {
+            if (!player) return;
             if (event.data instanceof ArrayBuffer) {
-                enqueuePcm(event.data);
+                player.push(event.data);
             } else if (event.data instanceof Blob) {
-                event.data.arrayBuffer().then(enqueuePcm);
+                event.data.arrayBuffer().then(buffer => player?.push(buffer));
             }
         };
 
@@ -2422,27 +2342,45 @@ if (splitTxFrequencyInput) {
 
         audioSocket.onclose = () => {
             console.log("AUDIO: WebSocket disconnected");
-
             audioSocket = null;
-            stopAudioPlayback();
-
-            audioButton.textContent = "Audio On";
-            audioButton.classList.remove("active");
+            stopPlayer();
+            showState(false);
         };
+
+        /* no sound? say why (no data from the Pi / browser blocks audio) */
+        clearInterval(watchdog);
+        const started = Date.now();
+        watchdog = setInterval(() => {
+            if (!player) return;
+            const silentFor = Date.now() - (player.lastData || started);
+            if (player.contextState !== "running") {
+                audioButton.textContent = "Audio Off · tap again";
+                audioButton.title = "The browser holds the audio back - tap Audio Off and Audio On again";
+            } else if (silentFor > 4000) {
+                audioButton.textContent = "Audio Off · no data";
+                audioButton.title = "No audio from SHACK-SERVER - check the audio device under Settings";
+            } else if (audioButton.textContent !== "Audio Off" && audioSocket?.readyState === WebSocket.OPEN) {
+                showState(true);
+            }
+        }, 1000);
+    }
+
+    function stopPlayer() {
+        clearInterval(watchdog);
+        watchdog = null;
+        player?.stop();
+        player = null;
     }
 
     function disconnectAudio() {
         if (audioSocket) {
             console.log("AUDIO: disconnecting");
-
+            audioSocket.onclose = null;
             audioSocket.close();
             audioSocket = null;
         }
-
-        stopAudioPlayback();
-
-        audioButton.textContent = "Audio On";
-        audioButton.classList.remove("active");
+        stopPlayer();
+        showState(false);
     }
 
     audioButton.addEventListener("click", () => {

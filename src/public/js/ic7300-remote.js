@@ -803,7 +803,9 @@
     }
 
     function startAudio() {
-        audio.ctx = new AudioContext({ sampleRate: 48000 });
+        /* created and unlocked in the tap (Safari on iPad / iPhone) */
+        audio.ctx = window.ShackRxAudio ? window.ShackRxAudio.newContext(48000) : new AudioContext({ sampleRate: 48000 });
+        window.ShackRxAudio?.unlock(audio.ctx);
         audio.gain = audio.ctx.createGain();
         audio.gain.gain.value = Number($("a-vol").value) / 100;
         audio.node = audio.ctx.createScriptProcessor(2048, 0, 1);
