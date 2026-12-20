@@ -2347,32 +2347,38 @@ if (splitTxFrequencyInput) {
             showState(false);
         };
 
-        /* no sound? say why (no data from the Pi / browser blocks audio) */
+        /* no sound? say why - in the top bar (the button is too narrow) */
         clearInterval(watchdog);
         const started = Date.now();
         watchdog = setInterval(() => {
             if (!player) return;
             const silentFor = Date.now() - (player.lastData || started);
-            if (player.contextState !== "running") {
-                audioButton.textContent = "Audio Off · tap again";
-                audioButton.title = "The browser holds the audio back - tap Audio Off and Audio On again";
+            if (audioSocket?.readyState !== WebSocket.OPEN) {
+                setStatus("RX AUDIO · connecting …", "");
+            } else if (player.contextState !== "running") {
+                setStatus("RX AUDIO · blocked by the browser – tap Audio Off / On", "warn");
             } else if (silentFor > 4000) {
-                audioButton.textContent = "Audio Off · no data";
-                audioButton.title = "No audio from SHACK-SERVER - check the audio device under Settings";
+                setStatus("RX AUDIO · no data from SHACK-SERVER", "warn");
             } else if (player.levelDb < -70) {
-                /* data arrives, but it is silence: the radio's USB audio level / the Pi's audio device */
-                audioButton.textContent = "Audio Off · silent";
-                audioButton.title = `Audio arrives but is silent (${player.levelDb} dBFS) - check the USB audio output level of the radio and the audio device under Settings`;
-            } else if (audioSocket?.readyState === WebSocket.OPEN) {
-                audioButton.textContent = `Audio Off · ${player.levelDb} dB`;
-                audioButton.title = "Audio arrives - level of the incoming audio (dBFS). Nothing to hear: iPad volume, Safari tab not muted";
+                setStatus("RX AUDIO · silent (" + player.levelDb + " dB)", "warn");
+            } else {
+                setStatus("RX AUDIO · " + player.levelDb + " dB · " + player.contextRate / 1000 + " kHz", "ok");
             }
         }, 1000);
+    }
+
+    function setStatus(text, kind) {
+        const box = document.getElementById("audio-status");
+        if (!box) return;
+        box.hidden = !text;
+        box.textContent = text || "";
+        box.className = "audio-status" + (kind ? " " + kind : "");
     }
 
     function stopPlayer() {
         clearInterval(watchdog);
         watchdog = null;
+        setStatus("");
         player?.stop();
         player = null;
     }

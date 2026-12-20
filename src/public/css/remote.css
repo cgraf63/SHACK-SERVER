@@ -2778,3 +2778,19 @@ html[data-skin="grey-orange"] .frequency {
         min-height: calc(100vh - 90px);
     }
 }
+
+
+/* RX audio state in the top bar (the quick button is too narrow for it) */
+.audio-status {
+    margin-left: 14px;
+    padding: 4px 10px;
+    border: 1px solid #30404d;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    color: #9fb3c2;
+    white-space: nowrap;
+}
+.audio-status.ok { color: #58e391; border-color: rgba(88, 227, 145, .5); }
+.audio-status.warn { color: #ffd166; border-color: rgba(255, 209, 102, .5); }
