@@ -2359,8 +2359,13 @@ if (splitTxFrequencyInput) {
             } else if (silentFor > 4000) {
                 audioButton.textContent = "Audio Off · no data";
                 audioButton.title = "No audio from SHACK-SERVER - check the audio device under Settings";
-            } else if (audioButton.textContent !== "Audio Off" && audioSocket?.readyState === WebSocket.OPEN) {
-                showState(true);
+            } else if (player.levelDb < -70) {
+                /* data arrives, but it is silence: the radio's USB audio level / the Pi's audio device */
+                audioButton.textContent = "Audio Off · silent";
+                audioButton.title = `Audio arrives but is silent (${player.levelDb} dBFS) - check the USB audio output level of the radio and the audio device under Settings`;
+            } else if (audioSocket?.readyState === WebSocket.OPEN) {
+                audioButton.textContent = `Audio Off · ${player.levelDb} dB`;
+                audioButton.title = "Audio arrives - level of the incoming audio (dBFS). Nothing to hear: iPad volume, Safari tab not muted";
             }
         }, 1000);
     }

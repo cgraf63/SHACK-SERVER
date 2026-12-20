@@ -55,6 +55,7 @@
         let gain = null;
         let frac = 0;
         let lastData = 0;
+        let peak = 0;                   // incoming level (decays), for the diagnosis
         let volume = options.volume ?? 1;
 
         const available = () => (write - read + ring.length) % ring.length;
@@ -62,8 +63,12 @@
         function push(buffer) {
             const bytes = new Uint8Array(buffer);
             let i = 0;
+            peak *= 0.9;
             const put = v => {
-                ring[write] = (v < 0x8000 ? v : v - 0x10000) / 32768;
+                const x = (v < 0x8000 ? v : v - 0x10000) / 32768;
+                if (x > peak) peak = x;
+                else if (-x > peak) peak = -x;
+                ring[write] = x;
                 write = (write + 1) % ring.length;
                 if (write === read) read = (read + 1) % ring.length;
             };
@@ -141,7 +146,9 @@
             get running() { return !!ctx; },
             get contextState() { return ctx ? ctx.state : "closed"; },
             get contextRate() { return ctx ? ctx.sampleRate : 0; },
-            get lastData() { return lastData; }
+            get lastData() { return lastData; },
+            /* peak of the incoming audio, dBFS (-120 = silence) */
+            get levelDb() { return peak > 1e-6 ? Math.round(20 * Math.log10(peak)) : -120; }
         };
     }
 
