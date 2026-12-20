@@ -2753,3 +2753,28 @@ html[data-skin="grey-orange"] .frequency {
         0 0 15px #ff9d32,
         0 0 28px #d85f00;
 }
+
+
+/* ============================================================
+   TABLET / SMALL WINDOW: scroll instead of cutting off
+   The console is sized for a desktop window; on the iPad (touch:
+   bigger buttons, Safari bars) the waterfall was cut off at the
+   bottom because html / body do not scroll.
+   ============================================================ */
+
+@media (pointer: coarse), (max-height: 860px) {
+
+    html,
+    body {
+        height: auto;
+        min-height: 100%;
+        overflow-x: hidden;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .console {
+        height: auto;
+        min-height: calc(100vh - 90px);
+    }
+}

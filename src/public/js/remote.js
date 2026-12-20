@@ -4291,3 +4291,18 @@ let sdrSocket = null;
     }
 
 })();
+
+/* SHACK-SERVER: UTC clock in the top bar (was a fixed placeholder) */
+(() => {
+    const box = document.querySelector(".topbar .clock");
+    if (!box) return;
+    const date = box.querySelector("div");
+    const time = box.querySelector("strong");
+    const tick = () => {
+        const now = new Date();
+        if (date) date.textContent = now.toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }).replace(/,/g, ",");
+        if (time) time.textContent = now.toISOString().slice(11, 19) + " UTC";
+    };
+    tick();
+    setInterval(tick, 1000);
+})();
