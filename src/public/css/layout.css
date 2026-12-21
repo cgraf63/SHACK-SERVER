@@ -132,49 +132,139 @@ main:has(> .cw-line:not([hidden])) {
     grid-template-columns: 30px 1fr;
 }
 
-/**********************FOR IPAD *****************************/
-
-@media screen and (max-width: 1400px) {
-
-    #priority-dx {
-        display: none !important;
-    }
-
-    .opportunities-item {
-        display: none !important;
-    }
-
-    .band-section {
-        display: none !important;
-    }
+/* iPad / smaller windows: see TABLET at the end (nothing is hidden any more) */
 
 
-.live-table .comment-cell {
-    width: 60px !important;
-    max-width: 60px !important;
+/* =========================================================
+   TABLET (iPad landscape ~1180 px) / smaller windows:
+   the dashboard was wider than the screen - the main column
+   took the width of its widest content (1fr = minmax(auto, 1fr)),
+   so the right side (station tile, rotator, spot columns) was cut off.
+   ========================================================= */
+
+#app {
+    grid-template-columns: 220px minmax(0, 1fr);
+}
+
+#app.sidebar-collapsed {
+    grid-template-columns: 30px minmax(0, 1fr);
+}
+
+#app > main {
+    min-width: 0;
+}
+
+#app .dashboard-grid {
+    grid-template-columns: 280px minmax(0, 1fr);
+}
+
+#app .command-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+#app .command-item {
+    min-width: 0;
+}
+
+#app .command-item > div,
+#app .command-item strong,
+#app .command-item span {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-    #resetView,
-    #getNewSpots {
-        display: none !important;
+@media screen and (max-width: 1400px) {
+
+    #app > main {
+        padding-left: 14px;
+        padding-right: 14px;
     }
-.live-table th:nth-child(6),
-.live-table td:nth-child(6) {
-    .width: 60px !important;
-    .max-width: 60px !important;
-    display: none;
+
+    #app .dashboard-grid {
+        grid-template-columns: 270px minmax(0, 1fr);
+    }
+
+    #app .command-item {
+        padding: 8px 12px;
+        gap: 10px;
+    }
+
+    #app .command-item strong {
+        font-size: 13px;
+    }
+
+    /* propagation: solar data, SIDC, band chart and station wrap into
+       rows instead of running out of the card */
+    #app .propagation-bar {
+        height: auto;
+        overflow: visible;
+    }
+
+    #app .propagation-content {
+        flex-wrap: wrap;
+        row-gap: 12px;
+    }
+
+    #app .band-section {
+        display: block;             /* components.css hid it below 900 px */
+        flex: 1 1 420px;
+        width: auto;
+        min-width: 0;
+        max-width: 640px;
+    }
+
+    #app .band-labels,
+    #app #bandGraph {
+        width: 100%;
+    }
+
+    #app .station-inline {
+        margin-top: 0;
+        white-space: normal;
+        flex: 1 1 100%;
+        border-left: none;
+        padding-left: 0;
+    }
+
+    #app .station-inline-wrapper {
+        flex-wrap: wrap;
+    }
+
+    /* spots: filters in two rows, comment shorter, table scrolls
+       sideways if it still does not fit */
+    #app .spot-filters {
+        flex-wrap: wrap;
+        gap: 8px 10px;
+    }
+
+    #app .live-spots-table-area {
+        overflow-x: auto;
+    }
+
+    #app .live-table .comment-cell {
+        width: 90px;
+        max-width: 90px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
 }
 
-.live-table th:nth-child(7),
-.live-table td:nth-child(7) {
-    display: none;
-}
+/* iPad portrait / narrow: one column - cluster, needed, manual QSO,
+   then the spots */
+@media screen and (max-width: 1000px) {
 
-.command-item strong {
-    font-size: 12px;
-}
-}
+    #app .dashboard-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
 
+    #app .command-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    #app .command-item:nth-child(2) {
+        border-right: none;
+    }
+}

@@ -251,7 +251,7 @@ const sidebarScript =
     );
 
 sidebarScript.src =
-    "js/sidebar.js?v=3";
+    "js/sidebar.js?v=4";
 
 await new Promise(resolve => {
 

@@ -20,6 +20,24 @@ function setupSidebar() {
         );
 
 
+    /*
+        Collapsed sidebar: remembered; on a tablet (touch, up to 1400 px)
+        collapsed by default - the dashboard needs the width
+    */
+    const setCollapsed = collapsed => {
+        if (!sidebar) return;
+        sidebar.classList.toggle("collapsed", collapsed);
+        if (app) app.classList.toggle("sidebar-collapsed", collapsed);
+        if (sidebarToggle) sidebarToggle.textContent = collapsed ? "▶" : "◀";
+    };
+
+    let storedSidebar = null;
+    try { storedSidebar = localStorage.getItem("shack-sidebar"); } catch { /* ignore */ }
+    if (storedSidebar === "collapsed" ||
+        (storedSidebar === null && window.matchMedia?.("(pointer: coarse) and (max-width: 1400px)").matches)) {
+        setCollapsed(true);
+    }
+
     if (
         sidebar &&
         sidebarToggle
@@ -46,6 +64,10 @@ function setupSidebar() {
                     )
                         ? "▶"
                         : "◀";
+
+                try {
+                    localStorage.setItem("shack-sidebar", sidebar.classList.contains("collapsed") ? "collapsed" : "open");
+                } catch { /* ignore */ }
 
             }
         );
