@@ -44,7 +44,10 @@ function getLiveSpotPageSize() {
 
     const top = body.getBoundingClientRect().top + window.scrollY;
     const bar = document.querySelector("main > .cw-line:not([hidden])");
-    const barHeight = bar ? bar.getBoundingClientRect().height + 6 : 0;
+    let barHeight = bar ? bar.getBoundingClientRect().height + 6 : 0;
+    /* tablet: the tab bar at the bottom */
+    const tabbar = document.querySelector(".tablet-tabbar:not([hidden])");
+    if (tabbar && document.body.classList.contains("tablet-tabs")) barHeight += tabbar.getBoundingClientRect().height + 6;
 
     // small screens (phone, tablet): the page scrolls anyway
     if (window.innerWidth < 900) return fallback;

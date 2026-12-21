@@ -1,0 +1,227 @@
+/* =========================================================
+   Dashboard on the tablet: tabs at the bottom (js/tablet-tabs.js)
+   ========================================================= */
+
+.tablet-switch {
+    margin-left: 12px;
+    padding: 4px 10px;
+    border: 1px solid var(--panel-border, #263b49);
+    border-radius: 999px;
+    background: transparent;
+    color: #8ea6b5;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .06em;
+}
+
+.tablet-tabbar {
+    display: none;
+}
+
+body.tablet-tabs .tablet-tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 9000;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
+    background: rgba(5, 12, 18, .97);
+    border-top: 1px solid var(--panel-border, #263b49);
+}
+
+body.tablet-tabs .tablet-tabbar[hidden] {
+    display: none;
+}
+
+.tablet-tabbar button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 2px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: #8ea6b5;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .08em;
+}
+
+.tablet-tabbar button span {
+    font-size: 20px;
+    line-height: 1;
+}
+
+.tablet-tabbar button.active {
+    color: #00e5ff;
+    background: rgba(0, 229, 255, .08);
+}
+
+/* ---------- page frame: no sidebar, room for the tab bar ---------- */
+
+body.tablet-tabs #app,
+body.tablet-tabs #app.sidebar-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+body.tablet-tabs #sidebar {
+    display: none;
+}
+
+body.tablet-tabs #app > main {
+    padding: 6px 14px 78px;
+}
+
+body.tablet-tabs .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    margin-top: 6px;
+}
+
+/* MENU: the sidebar as a drawer over the page */
+body.tablet-tabs.tablet-menu-open #sidebar {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 64px;
+    z-index: 8999;
+    width: 260px;
+    overflow-y: auto;
+    box-shadow: 8px 0 30px rgba(0, 0, 0, .6);
+}
+
+body.tablet-tabs.tablet-menu-open #sidebar .sidebar {
+    min-height: 100%;
+}
+
+body.tablet-tabs.tablet-menu-open #sidebar .sidebar-toggle {
+    display: none;
+}
+
+/* ---------- which parts each tab shows ---------- */
+
+/* everything off first ... */
+body.tablet-tabs #command-strip,
+body.tablet-tabs #propagation,
+body.tablet-tabs #cluster-connections,
+body.tablet-tabs #priority-dx,
+body.tablet-tabs #manual-qso,
+body.tablet-tabs .right-column,
+body.tablet-tabs main > .cw-line {
+    display: none !important;
+}
+
+/* SPOTS: the most important - needed (new) callsigns on top, the live
+   spot list below, full width */
+body.tablet-tabs[data-ttab="spots"] .right-column,
+body.tablet-tabs[data-ttab="spots"] #priority-dx {
+    display: block !important;
+}
+
+body.tablet-tabs[data-ttab="spots"] #priority-dx .card {
+    padding: 8px 14px;
+    margin: 0;
+}
+
+body.tablet-tabs[data-ttab="spots"] #priority-dx h2 {
+    font-size: 15px;
+    margin: 0 0 4px;
+}
+
+body.tablet-tabs[data-ttab="spots"] .left-column {
+    gap: 0;
+}
+
+/* NEEDED: the needed / new list, large */
+body.tablet-tabs[data-ttab="needed"] #priority-dx {
+    display: block !important;
+}
+
+body.tablet-tabs[data-ttab="needed"] #priority-dx {
+    font-size: 16px;
+}
+
+/* LOG: manual QSO and watch list */
+body.tablet-tabs[data-ttab="log"] #manual-qso {
+    display: block !important;
+    max-width: 760px;
+}
+
+/* BANDS: the four tiles, solar data, SIDC, band chart - no station */
+body.tablet-tabs[data-ttab="bands"] #command-strip,
+body.tablet-tabs[data-ttab="bands"] #propagation {
+    display: block !important;
+}
+
+body.tablet-tabs[data-ttab="bands"] .station-inline {
+    display: none !important;
+}
+
+body.tablet-tabs[data-ttab="bands"] .command-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px;
+}
+
+body.tablet-tabs[data-ttab="bands"] .command-strip .command-item {
+    padding: 12px 16px !important;
+}
+
+body.tablet-tabs[data-ttab="bands"] .command-strip .command-item strong {
+    font-size: 17px !important;
+    white-space: normal !important;
+}
+
+body.tablet-tabs[data-ttab="bands"] .command-strip .dx-opportunity-why {
+    display: block !important;
+    margin: 3px 0 0 !important;
+}
+
+body.tablet-tabs[data-ttab="bands"] .band-section {
+    flex: 1 1 100% !important;
+    max-width: none !important;
+}
+
+/* STATION: transceiver, CAT, rotator and the CW lines */
+body.tablet-tabs[data-ttab="station"] #propagation,
+body.tablet-tabs[data-ttab="station"] main > .cw-line:not([hidden]) {
+    display: block !important;
+}
+
+body.tablet-tabs[data-ttab="station"] .propagation-content > :not(.station-inline) {
+    display: none !important;
+}
+
+body.tablet-tabs[data-ttab="station"] .station-inline {
+    flex: 1 1 100%;
+}
+
+body.tablet-tabs[data-ttab="station"] .station-inline-wrapper {
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+body.tablet-tabs[data-ttab="station"] main > .cw-line {
+    position: static !important;
+    margin-top: 12px;
+}
+
+body.tablet-tabs[data-ttab="station"] .propagation-bar > h2 {
+    display: none !important;
+}
+
+body.tablet-tabs[data-ttab="station"] .station-title {
+    font-size: 14px !important;
+    margin-bottom: 8px !important;
+}
+
+/* the opened menu: the sidebar content even if it was collapsed */
+body.tablet-tabs.tablet-menu-open .sidebar.collapsed {
+    padding: 20px;
+}
+
+body.tablet-tabs.tablet-menu-open .sidebar.collapsed > *:not(#sidebar-toggle) {
+    display: block !important;
+}
