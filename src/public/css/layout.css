@@ -252,6 +252,91 @@ main:has(> .cw-line:not([hidden])) {
     }
 }
 
+/* tablet, compact: low tiles, station in one line, no DX cluster list */
+@media screen and (max-width: 1400px) {
+
+    #app .command-strip {
+        margin-top: 8px;
+    }
+
+    #app .command-strip .command-item {
+        padding: 5px 12px;
+        gap: 1px;
+    }
+
+    #app .command-strip .command-item > div > span {
+        font-size: 9px;
+    }
+
+    #app .command-strip .command-item strong {
+        font-size: 13px;
+        line-height: 1.25;
+    }
+
+    /* the opportunity's reasons (NEW DXCC · NEAR · age) on the same line */
+    #app .command-strip .dx-opportunity-why {
+        display: inline;
+        margin: 0 0 0 8px;
+        font-size: 10px;
+    }
+
+    #app .propagation-bar {
+        padding: 8px 14px;
+    }
+
+    #app .propagation-bar h2,
+    #app .sidc-title,
+    #app .station-title {
+        font-size: 11px;
+        margin: 0 0 3px 0;
+    }
+
+    /* STATION: the title in front, everything in one low line */
+    #app .station-inline {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    #app .station-title {
+        margin: 0;
+    }
+
+    #app #station-inline-content,
+    #app .station-inline-wrapper {
+        align-items: center;
+    }
+
+    #app .station-inline-wrapper > * {
+        min-height: 0;
+    }
+
+    #app .station-inline-selector,
+    #app .station-inline-radio,
+    #app .station-inline-wrapper button {
+        padding-top: 3px;
+        padding-bottom: 3px;
+    }
+
+    #app .station-inline-name,
+    #app .station-inline-cat {
+        font-size: 10px;
+    }
+
+    #app .station-inline-data {
+        font-size: 12px;
+    }
+}
+
+/* the DX cluster connection list is not needed on the iPad */
+@media screen and (max-width: 1400px) and (pointer: coarse) {
+
+    #app #cluster-connections {
+        display: none;
+    }
+}
+
 /* iPad portrait / narrow: one column - cluster, needed, manual QSO,
    then the spots */
 @media screen and (max-width: 1000px) {
