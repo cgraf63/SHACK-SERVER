@@ -14,12 +14,12 @@
     const LAYOUT_KEY = "shack-dash-layout";
     const TAB_KEY = "shack-dash-tab";
     const TABS = [
-        ["spots", "📡", "SPOTS"],
-        ["needed", "⭐", "NEEDED"],
-        ["log", "✍️", "LOG"],
-        ["bands", "☀️", "BANDS"],
-        ["station", "📻", "STATION"],
-        ["menu", "☰", "MENU"]
+        ["spots", "", "SPOTS"],
+        ["needed", "", "NEEDED"],
+        ["log", "", "LOG"],
+        ["bands", "", "BANDS"],
+        ["station", "", "STATION"],
+        ["menu", "", "MENU"]
     ];
 
     const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -65,7 +65,7 @@
         bar = document.createElement("nav");
         bar.className = "tablet-tabbar";
         bar.innerHTML = TABS.map(([id, icon, label]) =>
-            `<button type="button" data-tab="${id}"><span>${icon}</span>${label}</button>`).join("");
+            `<button type="button" data-tab="${id}">${label}</button>`).join("");
         bar.addEventListener("click", event => {
             const button = event.target.closest("button[data-tab]");
             if (button) show(button.dataset.tab);

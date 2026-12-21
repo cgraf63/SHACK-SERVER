@@ -35,29 +35,38 @@ body.tablet-tabs .tablet-tabbar[hidden] {
     display: none;
 }
 
-.tablet-tabbar button {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-    padding: 6px 2px;
-    border: 0;
-    border-radius: 10px;
-    background: transparent;
-    color: #8ea6b5;
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: .08em;
+.tablet-tabbar {
+    --c: 0, 229, 255;
 }
 
-.tablet-tabbar button span {
-    font-size: 20px;
-    line-height: 1;
+/* neon badges like NEAR, one colour per tab */
+.tablet-tabbar button {
+    --c: 0, 229, 255;
+    margin: 4px 6px;
+    padding: 9px 4px;
+    border: 1px solid rgba(var(--c), .45);
+    border-radius: 8px;
+    background: rgba(var(--c), .06);
+    color: rgba(var(--c), .75);
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: .1em;
+    transition: background .15s, box-shadow .15s, color .15s;
 }
+
+.tablet-tabbar button[data-tab="spots"] { --c: 0, 229, 255; }      /* cyan */
+.tablet-tabbar button[data-tab="needed"] { --c: 140, 255, 0; }     /* lime (as NEAR) */
+.tablet-tabbar button[data-tab="log"] { --c: 255, 79, 216; }       /* pink */
+.tablet-tabbar button[data-tab="bands"] { --c: 255, 196, 0; }      /* amber */
+.tablet-tabbar button[data-tab="station"] { --c: 255, 120, 40; }   /* orange */
+.tablet-tabbar button[data-tab="menu"] { --c: 168, 130, 255; }     /* violet */
 
 .tablet-tabbar button.active {
-    color: #00e5ff;
-    background: rgba(0, 229, 255, .08);
+    color: rgb(var(--c));
+    background: rgba(var(--c), .16);
+    border-color: rgb(var(--c));
+    box-shadow: 0 0 10px rgba(var(--c), .55), inset 0 0 8px rgba(var(--c), .2);
+    text-shadow: 0 0 6px rgba(var(--c), .7);
 }
 
 /* ---------- page frame: no sidebar, room for the tab bar ---------- */
@@ -114,25 +123,13 @@ body.tablet-tabs main > .cw-line {
     display: none !important;
 }
 
-/* SPOTS: the most important - needed (new) callsigns on top, the live
-   spot list below, full width */
-body.tablet-tabs[data-ttab="spots"] .right-column,
-body.tablet-tabs[data-ttab="spots"] #priority-dx {
+/* SPOTS: the live spot list, full width (needed callsigns: own tab) */
+body.tablet-tabs[data-ttab="spots"] .right-column {
     display: block !important;
 }
 
-body.tablet-tabs[data-ttab="spots"] #priority-dx .card {
-    padding: 8px 14px;
-    margin: 0;
-}
-
-body.tablet-tabs[data-ttab="spots"] #priority-dx h2 {
-    font-size: 15px;
-    margin: 0 0 4px;
-}
-
 body.tablet-tabs[data-ttab="spots"] .left-column {
-    gap: 0;
+    display: none;
 }
 
 /* NEEDED: the needed / new list, large */
