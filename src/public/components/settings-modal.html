@@ -851,6 +851,50 @@
 
 
     <!-- =========================
+         REMOTE AUDIO: which sound card is the transceiver
+         ========================= -->
+
+    <section class="settings-section" data-demo-hide>
+
+        <h2>Remote audio</h2>
+
+        <p class="radio-settings-intro">
+            The sound card that carries the receive audio of the transceiver (remote audio in the
+            browser, CW decoder, beacons, DX Hunter). Yaesu radios all call their sound card
+            "USB Audio CODEC" - with two of them on the Pi, the names can swap after a reboot.
+            The choice here is stored by the USB port and stays right. <b>Test levels</b> records
+            one second from every card: the transceiver's card shows a level (band noise is enough).
+        </p>
+
+        <div id="audiodev-list" class="audiodev-list"></div>
+
+        <div class="audiodev-buttons">
+            <button id="audiodev-test" type="button" class="settings-secondary-button">Test levels</button>
+            <button id="audiodev-use" type="button" class="settings-secondary-button">Use the selected card</button>
+        </div>
+
+        <div id="audiodev-status" class="upload-service-info"></div>
+
+        <style>
+            .audiodev-list { display: grid; gap: 6px; margin: 10px 0 0 28px; max-width: 640px; }
+            .audiodev-row {
+                display: grid; grid-template-columns: 22px minmax(0, 1fr) 110px; gap: 10px; align-items: center;
+                padding: 8px 10px; border: 1px solid #263b49; border-radius: 6px; background: rgba(0, 0, 0, .2);
+                cursor: pointer;
+            }
+            .audiodev-row.selected { border-color: rgba(88, 227, 145, .6); }
+            .audiodev-row b { color: #e7edf5; }
+            .audiodev-row small { display: block; color: #8ea6b5; font-size: 11px; margin-top: 2px; }
+            .audiodev-level { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; color: #8ea6b5; }
+            .audiodev-level.good { color: #58e391; }
+            .audiodev-level.low { color: #ffd166; }
+            .audiodev-buttons { display: flex; gap: 8px; margin: 10px 0 0 28px; }
+        </style>
+
+    </section>
+
+
+    <!-- =========================
          AUDIO MIXER (SHACK AUDIO MIXER)
          ========================= -->
 

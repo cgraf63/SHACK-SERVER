@@ -705,6 +705,12 @@ SHACK-SERVER turns the antenna via Hamlib. All controllers known to Hamlib are s
 
 The compass then appears on the dashboard. A click on the **AZ** value of a spot turns the antenna; the spot details (VIEW) offer short path and long path.
 
+# Remote audio: the right sound card
+
+The receive audio of the transceiver (remote audio in the browser, CW decoder, beacons, DX Hunter via the TRX) comes from its USB sound card. All Yaesu radios report as "USB Audio CODEC": with two of them on the Pi (e.g. FTDX10 and FTX-1) they are called CODEC and CODEC_1 – and after a reboot the order can change. SHACK-SERVER then listens to the other radio's card and the remote audio stays silent (the remote page shows about "RX AUDIO · −69 dB" at the top).
+
+**Settings → Station → Remote audio** lists every sound card with a capture input. **Test levels** records one second from each and shows the level – the transceiver's card shows a clear level (band noise is enough), the others stay around −70 dB or lower. Select the right card and **Use the selected card**: the card's USB port is stored, so the choice stays right after a reboot. The remote page shows "RX AUDIO · level" at the top.
+
 # Audio mixer
 
 The **SHACK AUDIO MIXER** is a Raspberry Pi of its own that mixes the receive audio of up to four transceivers to speakers and headphones. It has its own short manual (see below). SHACK-SERVER reads via CAT which transceiver is transmitting – for every configured transceiver, not only the active one – and reports it to the mixer. Meanwhile the mixer mutes its receivers, so you do not hear your own signal loudly through the other receivers in the shack (**TX mute**).

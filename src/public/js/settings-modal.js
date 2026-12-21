@@ -27,6 +27,7 @@ const SETTINGS_SECTIONS = {
     split: "Split",
     rotator: "Rotator",
     audioMixer: "Audio mixer",
+    remoteAudio: "Remote audio",
     watch: "Watch list notifications",
     needed: "New",
     backup: "Backup",
@@ -40,7 +41,7 @@ const SETTINGS_SECTIONS = {
     assigned to a tab by their heading. Save saves all tabs.
 */
 const SETTINGS_TABS = [
-    { id: "station", label: "Station", sections: ["Station", "Transceivers", "Rotator", "Audio mixer"] },
+    { id: "station", label: "Station", sections: ["Station", "Transceivers", "Rotator", "Remote audio", "Audio mixer"] },
     { id: "spots", label: "Spots & DX", sections: ["DX Sources", "Best Opportunity", "New", "Watch list notifications"] },
     { id: "operating", label: "Operating", sections: ["Split", "WSJT-X"] },
     { id: "log", label: "Log", sections: ["Log Uploads"] },
@@ -3116,6 +3117,7 @@ function applyAudioMixerSettings(audioMixer) {
 
     void loadAudioMixerRadios();
     void loadAudioMixerStatus();
+    void loadAudioDevices();
 
     // channel names from the mixer, if it is switched on
     if (audioMixerWanted.enabled) void testAudioMixerConnection().then(loadAudioMixerStatus);
@@ -3159,3 +3161,112 @@ function initAudioMixerSettings() {
     }
 
 }
+
+
+/*
+    Remote audio: which sound card is the transceiver (stored by USB port)
+*/
+var audioDevState = { cards: [], selected: null, levels: {} };
+
+function escapeAudioDev(text) {
+    return String(text ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+function showAudioDevStatus(kind, text) {
+    const box = document.getElementById("audiodev-status");
+    if (!box) return;
+    box.textContent = text || "";
+    box.className = "upload-service-info" + (kind ? " " + kind : "");
+}
+
+function renderAudioDevices() {
+    const box = document.getElementById("audiodev-list");
+    if (!box) return;
+    if (!audioDevState.cards.length) {
+        box.innerHTML = '<div class="audiodev-row"><span></span><span>No sound card with a capture input found.</span><span></span></div>';
+        return;
+    }
+    box.innerHTML = audioDevState.cards.map(card => {
+        const level = audioDevState.levels[card.key];
+        let text = "–";
+        let cls = "";
+        if (level) {
+            if (level.peakDb === null) text = level.error || "–";
+            else {
+                text = level.peakDb + " dB";
+                cls = level.peakDb > -60 ? "good" : "low";
+            }
+        }
+        const port = card.usbPath ? "USB port " + card.usbPath.replace(/^usb-[0-9a-f:.]+-/i, "") : card.device;
+        const selected = card.key === audioDevState.selected;
+        return `<label class="audiodev-row${selected ? " selected" : ""}">
+            <input type="radio" name="audiodev" value="${escapeAudioDev(card.key)}"${selected ? " checked" : ""}>
+            <span><b>${escapeAudioDev(card.name)}</b> · ${escapeAudioDev(card.id)}${card.inUse ? " · in use" : ""}
+                <small>${escapeAudioDev(port)}</small></span>
+            <span class="audiodev-level ${cls}">${escapeAudioDev(text)}</span>
+        </label>`;
+    }).join("");
+    box.querySelectorAll("input[name=audiodev]").forEach(input => {
+        input.addEventListener("change", () => {
+            audioDevState.selected = input.value;
+            renderAudioDevices();
+        });
+    });
+}
+
+async function loadAudioDevices() {
+    try {
+        const response = await fetch("/api/audio-device", { cache: "no-store" });
+        if (!response.ok) return;
+        const data = await response.json();
+        audioDevState.cards = Array.isArray(data.cards) ? data.cards : [];
+        audioDevState.selected = data.selected;
+        renderAudioDevices();
+        if (!data.resolved) showAudioDevStatus("err", "The selected sound card (" + data.stored + ") is not plugged in");
+        else showAudioDevStatus("", "In use: " + data.resolved + (data.live && data.live.peakDb !== null ? " · " + data.live.peakDb + " dB now" : ""));
+    }
+    catch {
+        // ignore
+    }
+}
+
+async function testAudioDevices() {
+    showAudioDevStatus("", "Recording 1 s from every card ...");
+    try {
+        const response = await fetch("/api/audio-device/test", { method: "POST" });
+        const data = await response.json();
+        audioDevState.levels = {};
+        for (const result of data.results || []) audioDevState.levels[result.key] = result;
+        renderAudioDevices();
+        const best = (data.results || []).filter(r => r.peakDb !== null).sort((a, b) => b.peakDb - a.peakDb)[0];
+        showAudioDevStatus("", best ? "Loudest card: " + best.peakDb + " dB - that is usually the transceiver" : "No level measured");
+    }
+    catch {
+        showAudioDevStatus("err", "Test failed");
+    }
+}
+
+async function useAudioDevice() {
+    if (!audioDevState.selected) {
+        showAudioDevStatus("err", "Select a card first");
+        return;
+    }
+    try {
+        const response = await fetch("/api/audio-device", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ device: audioDevState.selected })
+        });
+        const result = await response.json();
+        showAudioDevStatus(result.ok ? "ok" : "err", result.ok ? "Saved - remote audio now uses " + (result.resolved || result.device) : (result.message || "Not saved"));
+        void loadAudioDevices();
+    }
+    catch {
+        showAudioDevStatus("err", "Not saved");
+    }
+}
+
+document.addEventListener("click", event => {
+    if (event.target?.id === "audiodev-test") void testAudioDevices();
+    if (event.target?.id === "audiodev-use") void useAudioDevice();
+});

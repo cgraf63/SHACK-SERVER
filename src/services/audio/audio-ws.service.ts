@@ -4,6 +4,8 @@ import { spawn, type ChildProcessByStdio } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 
 import { shackSettings } from "../../config/settings.config.js";
+import { settingsService } from "../settings/settings.service.js";
+import { resolveAudioDevice } from "./audio-devices.js";
 
 
 let audioProcess:
@@ -47,9 +49,45 @@ export function audioCaptureRunning(): boolean {
     return audioProcess !== null;
 }
 
+/* live level of the running capture (for the settings: which card has audio) */
+let livePeak = 0;
+let liveAt = 0;
+let liveDevice = "";
+
+function noteLevel(chunk: Buffer): void {
+    const now = Date.now();
+    if (now - liveAt > 1500) livePeak = 0;
+    for (let i = 0; i + 1 < chunk.length; i += 8) {
+        const v = Math.abs(chunk.readInt16LE(i)) / 32768;
+        if (v > livePeak) livePeak = v;
+    }
+    liveAt = now;
+}
+
+export function liveAudioLevel(): { device: string; peakDb: number | null } | null {
+    if (!audioProcess) return null;
+    const fresh = Date.now() - liveAt < 2000;
+    return { device: liveDevice, peakDb: fresh ? (livePeak > 1e-6 ? Math.round(20 * Math.log10(livePeak)) : -120) : null };
+}
+
+/* another device chosen: restart the capture (and TX playback) on it */
+export function restartAudio(): void {
+    const wanted = consumers() > 0;
+    stopAudioCapture();
+    if (wanted) startAudioCapture();
+    stopTxAudio();
+}
+
+/* the audio settings (data/settings.json, defaults from the config);
+   device = the ALSA name now (a stored USB port resolved to its card) */
+function storedAudio(): { device: string; sampleRate: number; channels: number; enabled: boolean } {
+    const saved = (settingsService.get() as { audio?: Partial<typeof shackSettings.audio> }).audio ?? {};
+    return { ...shackSettings.audio, ...saved };
+}
+
 export function audioSettings(): { device: string; sampleRate: number; channels: number; enabled: boolean } {
-    const { device, sampleRate, channels, enabled } = shackSettings.audio;
-    return { device, sampleRate, channels, enabled };
+    const { device, sampleRate, channels, enabled } = storedAudio();
+    return { device: resolveAudioDevice(device) ?? device, sampleRate, channels, enabled };
 }
 
 
@@ -59,7 +97,7 @@ function startAudioCapture(): void {
         return;
     }
 
-    if (!shackSettings.audio.enabled) {
+    if (!storedAudio().enabled) {
 
         console.log(
             "AUDIO: disabled by configuration"
@@ -68,16 +106,27 @@ function startAudioCapture(): void {
         return;
     }
 
-    const {
-        device,
-        sampleRate,
-        channels
-    } = shackSettings.audio;
+    const stored = storedAudio();
+    const resolved = resolveAudioDevice(stored.device);
+    if (!resolved) {
+        console.log(`AUDIO: sound card ${stored.device} not plugged in - retry in 5 s`);
+        if (!restartTimer) {
+            restartTimer = setTimeout(() => {
+                restartTimer = null;
+                if (consumers() > 0) startAudioCapture();
+            }, 5000);
+        }
+        return;
+    }
+    const device = resolved;
+    const { sampleRate, channels } = stored;
 
 
     console.log(
         `AUDIO: starting capture ${device} ${sampleRate}Hz ${channels}ch`
     );
+    liveDevice = device;
+    livePeak = 0;
 
 
     const process =
@@ -105,6 +154,8 @@ function startAudioCapture(): void {
     process.stdout.on(
         "data",
         (chunk: Buffer) => {
+
+            noteLevel(chunk);
 
             for (const listener of listeners) {
                 try {
@@ -306,7 +357,7 @@ function startTxAudio(): void {
         return;
     }
 
-    if (!shackSettings.audio.enabled) {
+    if (!storedAudio().enabled) {
 
         console.log(
             "TX AUDIO: disabled by configuration"
@@ -319,7 +370,7 @@ function startTxAudio(): void {
         device,
         sampleRate,
         channels
-    } = shackSettings.audio;
+    } = audioSettings();
 
 
     console.log(
