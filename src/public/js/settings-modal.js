@@ -3199,10 +3199,17 @@ function renderAudioDevices() {
         }
         const port = card.usbPath ? "USB port " + card.usbPath.replace(/^usb-[0-9a-f:.]+-/i, "") : card.device;
         const selected = card.key === audioDevState.selected;
+        /* the card's capture control on the Pi: at 0 % / off the audio is silent */
+        const capture = (card.mixer || []).filter(control => !control.agc);
+        const mixerText = capture.map(control =>
+            `${control.name.replace(/,0$/, "")} capture ${control.percent ?? "?"} %${control.on === false ? " · OFF" : ""}`).join(" · ");
+        const mixerBad = capture.some(control => control.on === false || (control.percent !== null && control.percent < 30));
+        const control = capture[0];
         return `<label class="audiodev-row${selected ? " selected" : ""}">
             <input type="radio" name="audiodev" value="${escapeAudioDev(card.key)}"${selected ? " checked" : ""}>
             <span><b>${escapeAudioDev(card.name)}</b> · ${escapeAudioDev(card.id)}${card.inUse ? " · in use" : ""}
-                <small>${escapeAudioDev(port)}</small></span>
+                <small>${escapeAudioDev(port)}${mixerText ? " · " : ""}<span class="${mixerBad ? "audiodev-bad" : ""}">${escapeAudioDev(mixerText)}</span>
+                ${control ? `<button type="button" class="audiodev-mixer" data-card="${escapeAudioDev(card.id)}" data-control="${escapeAudioDev(control.name)}">capture 80 % on</button>` : ""}</small></span>
             <span class="audiodev-level ${cls}">${escapeAudioDev(text)}</span>
         </label>`;
     }).join("");
@@ -3266,7 +3273,29 @@ async function useAudioDevice() {
     }
 }
 
+async function setAudioDevMixer(card, control) {
+    try {
+        const response = await fetch("/api/audio-device/mixer", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ card, control, percent: 80 })
+        });
+        const result = await response.json();
+        showAudioDevStatus(result.ok ? "ok" : "err", result.ok ? `${card}: ${control.replace(/,0$/, "")} capture set to 80 % and on - now Test levels` : "Could not set the capture level");
+        await loadAudioDevices();
+    }
+    catch {
+        showAudioDevStatus("err", "Could not set the capture level");
+    }
+}
+
 document.addEventListener("click", event => {
+    const mixerButton = event.target?.closest?.(".audiodev-mixer");
+    if (mixerButton) {
+        event.preventDefault();
+        void setAudioDevMixer(mixerButton.dataset.card, mixerButton.dataset.control);
+        return;
+    }
     if (event.target?.id === "audiodev-test") void testAudioDevices();
     if (event.target?.id === "audiodev-use") void useAudioDevice();
 });

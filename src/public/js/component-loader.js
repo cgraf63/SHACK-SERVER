@@ -274,7 +274,7 @@ await new Promise(resolve => {
         );
 
     settingsScript.src =
-        "js/settings-modal.js?v=31";
+        "js/settings-modal.js?v=32";
 
     settingsScript.onload = () => window.moveSidebarWindowsToBody?.();
 

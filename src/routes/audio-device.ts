@@ -2,7 +2,7 @@ import { Router } from "express";
 import { DEMO_MODE } from "../services/demo/demo-mode.js";
 import { settingsService } from "../services/settings/settings.service.js";
 import { shackSettings } from "../config/settings.config.js";
-import { listAudioCards, measureCard, selectedCardKey, resolveAudioDevice, validAudioDevice, DEFAULT_AUDIO_DEVICE } from "../services/audio/audio-devices.js";
+import { listAudioCards, measureCard, selectedCardKey, resolveAudioDevice, validAudioDevice, DEFAULT_AUDIO_DEVICE, readCaptureMixer, setCaptureMixer } from "../services/audio/audio-devices.js";
 import { audioSettings, liveAudioLevel, restartAudio } from "../services/audio/audio-ws.service.js";
 
 /*
@@ -17,20 +17,36 @@ function stored(): string {
     return audio?.device || shackSettings.audio.device || DEFAULT_AUDIO_DEVICE;
 }
 
-router.get("/", (_req, res) => {
+router.get("/", async (_req, res) => {
     res.set("Cache-Control", "no-store");
     const live = liveAudioLevel();
     const current = resolveAudioDevice(stored());
+    const cards = [];
+    for (const card of listAudioCards().filter(c => c.capture)) {
+        cards.push({
+            ...card,
+            inUse: !!live && live.device.replace(/^plug/, "") === card.device,
+            mixer: await readCaptureMixer(card.id)
+        });
+    }
     res.json({
         stored: stored(),
         selected: selectedCardKey(stored()),
         resolved: current,
         live,
-        cards: listAudioCards().filter(card => card.capture).map(card => ({
-            ...card,
-            inUse: !!live && live.device.replace(/^plug/, "") === card.device
-        }))
+        cards
     });
+});
+
+/* capture level of a card: body { card: "CODEC", control: "Mic,0", percent: 80 } */
+router.post("/mixer", async (req, res) => {
+    if (DEMO_MODE) return res.json({ ok: false });
+    const card = String(req.body?.card ?? "");
+    const control = String(req.body?.control ?? "");
+    const percent = Number(req.body?.percent ?? 80);
+    if (!listAudioCards().some(c => c.id === card)) return res.status(400).json({ ok: false, message: "Unknown card" });
+    const ok = await setCaptureMixer(card, control, Number.isFinite(percent) ? percent : 80);
+    res.json({ ok, mixer: await readCaptureMixer(card) });
 });
 
 /* 1 s level of every capture card (the one in use: the live level) */

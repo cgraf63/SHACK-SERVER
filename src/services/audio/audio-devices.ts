@@ -127,3 +127,63 @@ export function measureCard(device: string, sampleRate: number, channels: number
         run(device, channels, true);
     });
 }
+
+/* ------------------------------------------------------------------
+ * ALSA mixer of a card: the capture control (e.g. 'Mic' of the USB
+ * Audio CODEC). At 0 % or switched off the capture is silent even
+ * when the radio sends audio.
+ * ------------------------------------------------------------------ */
+
+export interface MixerControl {
+    name: string;               // e.g. Mic,0
+    percent: number | null;     // capture volume
+    on: boolean | null;         // capture switch
+    agc?: boolean;              // "Auto Gain Control" switch
+}
+
+function amixer(args: string[]): Promise<string> {
+    return new Promise(resolve => {
+        const child = spawn("amixer", args, { stdio: ["ignore", "pipe", "pipe"] });
+        let out = "";
+        const timer = setTimeout(() => child.kill("SIGKILL"), 3000);
+        child.stdout.on("data", (chunk: Buffer) => { out += chunk.toString(); });
+        child.on("error", () => resolve(""));
+        child.on("close", () => { clearTimeout(timer); resolve(out); });
+    });
+}
+
+/* amixer -c CODEC scontents:
+ *   Simple mixer control 'Mic',0
+ *     Capabilities: cvolume cvolume-joined cswitch cswitch-joined
+ *     Limits: Capture 0 - 16
+ *     Mono: Capture 8 [50%] [11.00dB] [on]                        */
+export async function readCaptureMixer(cardId: string): Promise<MixerControl[]> {
+    if (!/^[A-Za-z0-9_]{1,32}$/.test(cardId)) return [];
+    const text = await amixer(["-c", cardId, "scontents"]);
+    const controls: MixerControl[] = [];
+    for (const block of text.split(/^Simple mixer control /m).slice(1)) {
+        const name = /^'([^']+)',(\d+)/.exec(block);
+        if (!name) continue;
+        const caps = /Capabilities:(.*)/.exec(block)?.[1] ?? "";
+        if (/Auto Gain/i.test(name[1]!)) {
+            const on = /\[(on|off)\]/.exec(block)?.[1];
+            controls.push({ name: `${name[1]},${name[2]}`, percent: null, on: null, agc: on === "on" });
+            continue;
+        }
+        if (!/\bc(volume|switch)/.test(caps)) continue;
+        const line = /Capture\s+\d+\s+\[(\d+)%\][^\n]*?(?:\[(on|off)\])?\s*$/m.exec(block)
+            ?? /Capture \[(on|off)\]/m.exec(block);
+        const percent = line && /^\d+$/.test(line[1] ?? "") ? Number(line[1]) : null;
+        const switchState = /\[(on|off)\]\s*$/m.exec(block)?.[1];
+        controls.push({ name: `${name[1]},${name[2]}`, percent, on: switchState ? switchState === "on" : null });
+    }
+    return controls;
+}
+
+/* capture volume / switch of a card (e.g. Mic,0 to 80 % and on) */
+export async function setCaptureMixer(cardId: string, control: string, percent: number): Promise<boolean> {
+    if (!/^[A-Za-z0-9_]{1,32}$/.test(cardId) || !/^[A-Za-z0-9 _\-]{1,40},\d$/.test(control)) return false;
+    const value = Math.max(0, Math.min(100, Math.round(percent)));
+    const out = await amixer(["-c", cardId, "sset", control, `${value}%`, "cap"]);
+    return out.length > 0;
+}
