@@ -4757,3 +4757,44 @@ a.cw-btn.vk-edit {
 .live-table td {
     white-space: nowrap;
 }
+
+
+/* manual QSO: worked before? */
+.manual-qso-worked {
+    margin: 4px 0 2px;
+    font-size: 11px;
+    color: #8ea6b5;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mq-worked-badge {
+    display: inline-block;
+    margin-right: 4px;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-size: 9px;
+    font-weight: 800;
+    line-height: 15px;
+    letter-spacing: .05em;
+    vertical-align: 1px;
+}
+
+.mq-worked-badge.here {
+    border: 1px solid rgba(140, 255, 0, .55);
+    background: rgba(140, 255, 0, .12);
+    color: #9be05a;
+}
+
+.mq-worked-badge.other {
+    border: 1px solid rgba(255, 196, 0, .6);
+    background: rgba(255, 196, 0, .12);
+    color: #ffc400;
+}
+
+.mq-worked-badge.new {
+    border: 1px solid rgba(0, 229, 255, .6);
+    background: rgba(0, 229, 255, .12);
+    color: #00e5ff;
+}

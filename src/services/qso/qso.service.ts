@@ -605,6 +605,33 @@ updateQso(
 
     }
 
+/* QSOs with one callsign, per band (manual QSO: "worked before?") */
+getWorkedCall(call: string): { total: number; bands: Array<{ band: string; count: number; modes: string[]; last: string }>; last: { date: string; band: string; mode: string } | null } {
+
+    const rows = this.db.prepare(`
+        SELECT band, mode, qso_date, time_on_utc
+        FROM qso
+        WHERE UPPER(TRIM(call)) = ?
+        ORDER BY qso_date DESC, time_on_utc DESC
+    `).all(call.trim().toUpperCase()) as unknown as Array<{ band: string | null; mode: string | null; qso_date: string | null; time_on_utc: string | null }>;
+
+    const bands = new Map<string, { band: string; count: number; modes: Set<string>; last: string }>();
+    for (const row of rows) {
+        const band = String(row.band || "?").toLowerCase();
+        const entry = bands.get(band) ?? { band, count: 0, modes: new Set<string>(), last: String(row.qso_date || "") };
+        entry.count++;
+        if (row.mode) entry.modes.add(String(row.mode).toUpperCase());
+        bands.set(band, entry);
+    }
+    const first = rows[0];
+    return {
+        total: rows.length,
+        bands: [...bands.values()].map(b => ({ band: b.band, count: b.count, modes: [...b.modes], last: b.last })),
+        last: first ? { date: String(first.qso_date || ""), band: String(first.band || ""), mode: String(first.mode || "") } : null
+    };
+
+}
+
 /* Light rows for the DXCC worked index (needed alerts) */
 getWorkedRows(): Array<{ call: string; band: string; mode: string; qsl_received: number; country_code: string | null }> {
 

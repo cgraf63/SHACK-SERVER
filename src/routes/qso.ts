@@ -910,6 +910,24 @@ router.get(
     }
 );
 /*
+    Worked before? QSOs with one callsign per band (manual QSO field)
+*/
+router.get(
+    "/worked/:call",
+    (req, res) => {
+        const call = String(req.params.call || "").trim().toUpperCase();
+        if (!/^[A-Z0-9/]{3,20}$/.test(call)) return res.status(400).json({ error: "Invalid callsign" });
+        try {
+            return res.json({ call, ...qsoService.getWorkedCall(call) });
+        }
+        catch (error) {
+            console.error("Worked call failed:", error);
+            return res.status(500).json({ error: "Failed" });
+        }
+    }
+);
+
+/*
     Get QSO by ID
 */
 

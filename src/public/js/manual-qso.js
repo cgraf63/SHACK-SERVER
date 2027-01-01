@@ -397,6 +397,96 @@ const viewButton =
 
     })();
 
+    /*
+        Worked before? Under the call: on this band (green), only on
+        other bands (amber, new band), or a new call (cyan).
+    */
+    (() => {
+
+        const box = document.getElementById("manual-qso-worked");
+        const bandSelect = document.getElementById("manual-qso-band");
+        if (!box) return;
+
+        let current = null;     // { call, total, bands, last }
+        let timer = null;
+        let asked = "";
+
+        const esc = text => String(text ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+        function render() {
+            const call = callInput.value.trim().toUpperCase();
+            if (!current || current.call !== call || call.length < 3) {
+                box.hidden = true;
+                box.innerHTML = "";
+                return;
+            }
+            const band = String(bandSelect?.value || "").toLowerCase();
+            const bands = current.bands || [];
+            const here = bands.find(b => b.band === band);
+            const others = bands.filter(b => b.band !== band).map(b => b.band.toUpperCase());
+            let html;
+            if (!current.total) {
+                html = `<span class="mq-worked-badge new">NEW CALL</span> never worked`;
+            }
+            else if (here) {
+                html = `<span class="mq-worked-badge here">WORKED ${esc(band.toUpperCase())}</span>`
+                    + ` ${here.count} QSO${here.count === 1 ? "" : "s"} · ${esc(here.modes.join("/"))} · last ${esc(here.last)}`
+                    + (others.length ? ` · also ${esc(others.join(" "))}` : "");
+            }
+            else {
+                html = `<span class="mq-worked-badge other">NEW BAND</span>`
+                    + ` worked on ${esc(others.join(" "))}`
+                    + (current.last ? ` · last ${esc(current.last.date)}` : "");
+            }
+            box.innerHTML = html;
+            box.hidden = false;
+        }
+
+        async function lookup() {
+            const call = callInput.value.trim().toUpperCase();
+            if (!/^[A-Z0-9/]{3,20}$/.test(call)) {
+                current = null;
+                render();
+                return;
+            }
+            asked = call;
+            try {
+                const response = await fetch(`/api/qso/worked/${encodeURIComponent(call)}`, { cache: "no-store" });
+                if (!response.ok) return;
+                const data = await response.json();
+                if (asked !== call) return;         // typed on meanwhile
+                current = data;
+            }
+            catch {
+                current = null;
+            }
+            render();
+        }
+
+        callInput.addEventListener("input", () => {
+            clearTimeout(timer);
+            render();
+            timer = setTimeout(lookup, 350);
+        });
+        callInput.addEventListener("change", lookup);
+        bandSelect?.addEventListener("change", render);
+
+        /* the band also follows the radio (CAT) without a change event */
+        let lastBand = bandSelect?.value;
+        setInterval(() => {
+            if (bandSelect && bandSelect.value !== lastBand) {
+                lastBand = bandSelect.value;
+                render();
+            }
+            /* a call filled in from a spot / cluster click */
+            const call = callInput.value.trim().toUpperCase();
+            if (call !== asked && call.length >= 3 && document.activeElement !== callInput) lookup();
+        }, 1000);
+
+        /* after logging a QSO: count again */
+        window.addEventListener("shack:qso-logged", () => { asked = ""; });
+    })();
+
     /*View callsign */
 
     viewButton.addEventListener(
