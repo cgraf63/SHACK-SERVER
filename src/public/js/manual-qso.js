@@ -391,6 +391,7 @@ const viewButton =
                     if (frequency) frequency.value = String(match.onAir.frequency);
                 }
                 lookupCall();
+                window.dispatchEvent(new Event("shack:manual-call-picked"));
             }
 
         });
@@ -463,12 +464,15 @@ const viewButton =
             render();
         }
 
+        let typedAt = 0;
         callInput.addEventListener("input", () => {
+            typedAt = Date.now();
             clearTimeout(timer);
             render();
             timer = setTimeout(lookup, 350);
         });
         callInput.addEventListener("change", lookup);
+        window.addEventListener("shack:manual-call-picked", () => setTimeout(lookup, 50));
         bandSelect?.addEventListener("change", render);
 
         /* the band also follows the radio (CAT) without a change event */
@@ -478,9 +482,9 @@ const viewButton =
                 lastBand = bandSelect.value;
                 render();
             }
-            /* a call filled in from a spot / cluster click */
+            /* a call filled in without typing: suggestion picked, spot / cluster click */
             const call = callInput.value.trim().toUpperCase();
-            if (call !== asked && call.length >= 3 && document.activeElement !== callInput) lookup();
+            if (call !== asked && call.length >= 3 && Date.now() - typedAt > 600) lookup();
         }, 1000);
 
         /* after logging a QSO: count again */

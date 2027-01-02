@@ -226,7 +226,7 @@ async function loadComponentsOnce() {
         );
 
     manualQsoScript.src =
-        "js/manual-qso.js?v=8";
+        "js/manual-qso.js?v=9";
 
     document.body.appendChild(
         manualQsoScript
