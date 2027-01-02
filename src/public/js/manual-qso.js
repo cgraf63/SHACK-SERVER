@@ -260,6 +260,13 @@ const viewButton =
             if (!(khz > 0)) return;
             setFrequency(khz);
             setOption(field("manual-qso-mode"), logMode(event.detail.mode, khz));
+            /* the spot's call into the form: name / country and "worked before?" */
+            const spotCall = String(event.detail?.call || "").trim().toUpperCase();
+            if (/^[A-Z0-9/]{3,20}$/.test(spotCall) && callInput.value.trim().toUpperCase() !== spotCall) {
+                callInput.value = spotCall;
+                lookupCall();
+            }
+            window.dispatchEvent(new Event("shack:manual-call-picked"));
             setTimeout(poll, 600);
         });
 
